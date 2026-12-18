@@ -1,0 +1,90 @@
+# Publishes the package to npm on every version tag push, with an npm provenance
+# statement.
+#
+# Authentication is npm Trusted Publishing (OIDC): the package on npmjs.com trusts
+# this repository and this workflow file, so no npm token is stored anywhere.
+#
+# To release: set the version in package.json, server.json and the plugin, date
+# its section in CHANGELOG.md, commit, then push a tag named after the version, by
+# its ref. Once npm has the package, the release job creates the tag's GitHub
+# release from that section.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      # Matches 1.0.0, 1.2.3, 2.0.0-rc.1, etc.
+      - '*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+
+    permissions:
+      # Mints the OIDC token used by Trusted Publishing and the provenance statement.
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 'lts/*'
+          registry-url: 'https://registry.npmjs.org'
+
+      # The package has no dependency: nothing is installed in the job that can publish.
+      - name: Test
+        run: npm test
+
+      - name: The tag is the version of the package
+        run: test "$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: Publish
+        run: npm publish --access public
+
+  # Runs once npm has the package, so that a release never announces a version npm
+  # does not serve. The notes are the tag's section of CHANGELOG.md, word for word.
+  release:
+    name: GitHub release
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    permissions:
+      # Creates the release of the tag; nothing else in this job writes.
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the release from the CHANGELOG section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "The release $TAG exists already: nothing to do."
+            exit 0
+          fi
+          # The section under "## <tag> (<date>)", without the blank lines around it.
+          awk -v v="$TAG" 'index($0, "## " v " ") == 1 {f=1; next} /^## / && f {exit} f {l[++n]=$0}
+            END {s=1; while (s<=n && l[s]=="") s++; e=n; while (e>=s && l[e]=="") e--; for (i=s; i<=e; i++) print l[i]}' \
+            CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for $TAG"
+            exit 1
+          fi
+          flag=''
+          case "$TAG" in *-*) flag='--prerelease' ;; esac
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md ${flag:+"$flag"}

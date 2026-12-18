@@ -1,0 +1,17 @@
+{
+  "name": "obsignus",
+  "description": "The Obsignus plugin: the MCP server of the Obsignus time-stamping API and the skill that tells an assistant how to use it.",
+  "owner": {
+    "name": "Jamal Tantaoui",
+    "email": "contact@obsignus.com",
+    "url": "https://obsignus.com"
+  },
+  "plugins": [
+    {
+      "name": "obsignus",
+      "source": "./plugin",
+      "description": "Give the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, and verify time stamps. Only the hash of a file is sent: the document does not have to leave your computer.",
+      "category": "productivity"
+    }
+  ]
+}

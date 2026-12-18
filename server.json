@@ -1,0 +1,38 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.obsignus/obsignus",
+  "title": "Obsignus",
+  "description": "Give your files a qualified eIDAS time stamp, sending only their hash, and verify time stamps.",
+  "version": "1.0.0",
+  "websiteUrl": "https://obsignus.com/api/",
+  "icons": [
+    {
+      "src": "https://obsignus.com/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["180x180"]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/obsignus/mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "obsignus-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "OBSIGNUS_API_KEY",
+          "description": "Obsignus API key, created in the API tab of the Obsignus dashboard",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "name": "obsignus-mcp",
+  "version": "1.0.0",
+  "description": "Official MCP server of the Obsignus API: an AI assistant gives the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, sending only their hash, and verifies time stamps.",
+  "license": "MIT",
+  "homepage": "https://obsignus.com/api/",
+  "mcpName": "com.obsignus/obsignus",
+  "type": "module",
+  "bin": {
+    "obsignus-mcp": "bin/obsignus-mcp.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "obsignus",
+    "timestamp",
+    "time stamp",
+    "qualified timestamp",
+    "eidas",
+    "rfc3161",
+    "proof of existence"
+  ],
+  "author": {
+    "name": "Jamal Tantaoui",
+    "email": "contact@obsignus.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/obsignus/mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/obsignus/mcp/issues"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

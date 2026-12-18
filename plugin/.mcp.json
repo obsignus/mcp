@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "obsignus": {
+      "command": "npx",
+      "args": ["-y", "obsignus-mcp@1.0.0"],
+      "env": {
+        "OBSIGNUS_API_KEY": "${user_config.api_key}"
+      }
+    }
+  }
+}

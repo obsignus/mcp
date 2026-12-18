@@ -1,0 +1,481 @@
+// The tools, in process, against a fake Obsignus API.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import { test } from 'node:test';
+
+import { createClient } from '../src/api.js';
+import { createTools } from '../src/tools.js';
+import { PDF, QUOTA, REPORT, TIME, TOKEN, TSR, fakeApi, makeBundle, makeEnvelope, makeZip, stamped, workspace } from './helpers.js';
+
+/** The tools wired to a fake API, with waits that do not wait. */
+async function setup({ respond, files = {} } = {}) {
+  const api = await fakeApi(respond);
+  const space = await workspace(files);
+  const waits = [];
+  const client = createClient({
+    apiKey: 'obs_live_test',
+    baseUrl: api.url,
+    userAgent: 'obsignus-mcp/test',
+    wait: async (ms) => { waits.push(ms); },
+  });
+  const { tools, callTool } = createTools({ api: client, hasKey: true });
+  return {
+    api,
+    space,
+    waits,
+    tools,
+    call: (name, args, signal = new AbortController().signal) => callTool(name, args, { signal }),
+    close: async () => { await api.close(); await space.cleanup(); },
+  };
+}
+
+const text = (result) => result.content[0].text;
+const sha = (data) => createHash('sha256').update(data).digest('hex');
+const BUNDLE = 'obsignus-ts_0123456789abcdef0123.zip';
+const DEVIS = Buffer.from('Quote 2026-117: 1,200 EUR');
+
+test('timestamp_file sends only the hash and the name, and writes the bundle next to the file', async () => {
+  const t = await setup({ files: { 'devis.pdf': DEVIS } });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.equal(result.isError, undefined, text(result));
+    assert.deepEqual(result.structuredContent, {
+      output_path: t.space.file(BUNDLE),
+      timestamp_id: 'ts_0123456789abcdef0123',
+      time: TIME,
+      level: 'RFC3161',
+      format: 'tsr',
+      test: false,
+      sent: 'hash',
+      sha256: sha(DEVIS),
+      contents: ['devis.pdf.tsr', 'timestamp.tsr', 'certificates.pem', 'SHA256SUMS', 'attestation.txt', 'journal.json'],
+      quota: { mode: 'live', remaining: 41, limit: 41, used: 0, reset: '2027-12-18T10:00:00Z' },
+    });
+    assert.equal(text(result), JSON.stringify(result.structuredContent));
+    const [call] = t.api.calls;
+    assert.equal(`${call.method} ${call.path}`, 'POST /v1/timestamp');
+    assert.deepEqual(call.fields, { sha256: sha(DEVIS), filename: 'devis.pdf' });
+    assert.deepEqual(call.files, []);
+    assert.equal(call.headers.authorization, 'Bearer obs_live_test');
+    assert.equal(call.headers['user-agent'], 'obsignus-mcp/test');
+    // The file is left as it was, and nothing else is written next to it.
+    assert.deepEqual(await fs.readFile(t.space.file('devis.pdf')), DEVIS);
+    assert.deepEqual((await fs.readdir(t.space.dir)).sort(), ['devis.pdf', BUNDLE]);
+  } finally {
+    await t.close();
+  }
+});
+
+test('timestamp_file passes the language of the attestation, and refuses another value', async () => {
+  const t = await setup({ files: { 'devis.pdf': DEVIS } });
+  try {
+    await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), language: 'fr' });
+    assert.equal(t.api.calls[0].fields.lang, 'fr');
+    const refused = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), language: 'de' });
+    assert.equal(refused.isError, true);
+    assert.match(text(refused), /"language" must be "en" or "fr"/);
+    assert.equal(t.api.calls.length, 1);
+  } finally {
+    await t.close();
+  }
+});
+
+test('timestamped_pdf sends the PDF itself and gets it back time-stamped inside', async () => {
+  const t = await setup({ files: { 'devis.pdf': PDF } });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), timestamped_pdf: true });
+    assert.equal(result.isError, undefined, text(result));
+    const { structuredContent: out } = result;
+    assert.equal(out.sent, 'file');
+    assert.equal(out.format, 'pdf');
+    assert.equal(out.level, 'PAdES-DTS-LT');
+    assert.equal(out.sha256, sha(PDF));
+    assert.deepEqual(out.contents.slice(0, 2), ['devis-timestamped.pdf', 'timestamp.tsr']);
+    const [call] = t.api.calls;
+    assert.deepEqual(call.fields, {});
+    assert.deepEqual(call.files.map((file) => [file.field, file.name]), [['file', 'devis.pdf']]);
+    assert.deepEqual(call.files[0].content, PDF);
+    assert.deepEqual(await fs.readFile(t.space.file('devis.pdf')), PDF);
+  } finally {
+    await t.close();
+  }
+});
+
+test('timestamped_pdf is refused before any call for a file that is not a PDF, a protected PDF or one over 25 MB', async () => {
+  const encrypted = Buffer.from('%PDF-1.7\n1 0 obj << >> endobj\ntrailer << /Root 1 0 R /Encrypt 5 0 R >>\n%%EOF\n');
+  const t = await setup({ files: { 'contrat.docx': 'PK a word document', 'locked.pdf': encrypted, 'big.pdf': Buffer.alloc(25 * 1024 * 1024 + 1, '%PDF-') } });
+  try {
+    const cases = {
+      'contrat.docx': /contrat\.docx is not a PDF: only a PDF comes back with the time stamp inside it\. Time-stamp it by its hash instead/,
+      'locked.pdf': /locked\.pdf is protected with a password, so Obsignus cannot put the time stamp inside it/,
+      'big.pdf': /big\.pdf weighs 25\.0 MB, more than the 25 MB Obsignus accepts .* a hash has no size limit/,
+    };
+    for (const [name, message] of Object.entries(cases)) {
+      const result = await t.call('timestamp_file', { input_path: t.space.file(name), timestamped_pdf: true });
+      assert.equal(result.isError, true, name);
+      assert.match(text(result), message);
+      assert.match(text(result), /Nothing was sent\.$/);
+    }
+    assert.equal(t.api.calls.length, 0);
+    assert.deepEqual((await fs.readdir(t.space.dir)).sort(), ['big.pdf', 'contrat.docx', 'locked.pdf']);
+  } finally {
+    await t.close();
+  }
+});
+
+test('an empty file is not time-stamped', async () => {
+  const t = await setup({ files: { 'empty.txt': '' } });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('empty.txt') });
+    assert.equal(result.isError, true);
+    assert.match(text(result), /empty\.txt is empty: there is nothing to time-stamp/);
+    assert.equal(t.api.calls.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a bundle never overwrites a file: the name moves on, and output_path is refused when taken', async () => {
+  const t = await setup({ files: { 'devis.pdf': DEVIS, [BUNDLE]: 'mine', 'taken.zip': 'mine too' } });
+  try {
+    const moved = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.equal(moved.structuredContent.output_path, t.space.file('obsignus-ts_0123456789abcdef0123 (2).zip'));
+    assert.equal(await fs.readFile(t.space.file(BUNDLE), 'utf8'), 'mine');
+
+    const chosen = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), output_path: t.space.file('proof.zip') });
+    assert.equal(chosen.structuredContent.output_path, t.space.file('proof.zip'));
+    assert.equal((await fs.readFile(t.space.file('proof.zip'))).subarray(0, 2).toString(), 'PK');
+
+    const calls = t.api.calls.length;
+    const taken = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), output_path: t.space.file('taken.zip') });
+    assert.equal(taken.isError, true);
+    assert.match(text(taken), /taken\.zip already exists: give another "output_path"\. Nothing was time-stamped\./);
+    const nowhere = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), output_path: t.space.file('missing/proof.zip') });
+    assert.match(text(nowhere), /The folder .*missing does not exist\. Nothing was time-stamped\./);
+    assert.equal(t.api.calls.length, calls);
+    assert.equal(await fs.readFile(t.space.file('taken.zip'), 'utf8'), 'mine too');
+  } finally {
+    await t.close();
+  }
+});
+
+test('a refusal of the API comes back as a sentence, and the reserved output_path is removed', async () => {
+  const t = await setup({
+    files: { 'devis.pdf': DEVIS },
+    respond: () => ({ status: 402, body: { error: 'no_seals_left', message: 'This account has no time stamps left.', pricing_url: 'https://obsignus.com/pricing/' } }),
+  });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf'), output_path: t.space.file('proof.zip') });
+    assert.equal(result.isError, true);
+    assert.equal(text(result), 'The Obsignus account of this API key has no time stamp left. Buy a pack to continue: https://obsignus.com/pricing/');
+    assert.deepEqual(await fs.readdir(t.space.dir), ['devis.pdf']);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a pricing address that is not one of Obsignus is not repeated to the model', async () => {
+  const t = await setup({
+    files: { 'devis.pdf': DEVIS },
+    respond: () => ({ status: 402, body: { error: 'no_seals_left', pricing_url: 'https://example.com/pay' } }),
+  });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.match(text(result), /Buy a pack to continue: https:\/\/obsignus\.com\/pricing\/$/);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a test key says that its time stamp has no legal value', async () => {
+  const t = await setup({
+    files: { 'devis.pdf': DEVIS },
+    respond: (call) => {
+      if (call.path !== '/v1/timestamp') return undefined;
+      const response = stamped(call);
+      return { ...response, headers: { ...response.headers, 'x-obsignus-mode': 'test' } };
+    },
+  });
+  try {
+    const { structuredContent: out } = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.equal(out.test, true);
+    assert.equal(out.quota.mode, 'test');
+    assert.equal(out.note, 'This is a test time stamp, made with a test API key: it has no legal value.');
+  } finally {
+    await t.close();
+  }
+});
+
+test('a PDF that Obsignus cannot time-stamp inside comes back in an envelope, and the result says so', async () => {
+  const t = await setup({
+    files: { 'certified.pdf': PDF },
+    respond: (call) => {
+      if (call.path !== '/v1/timestamp') return undefined;
+      const response = stamped({ ...call, files: [{ ...call.files[0], content: Buffer.from('not read as a PDF') }] });
+      return response;
+    },
+  });
+  try {
+    const { structuredContent: out } = await t.call('timestamp_file', { input_path: t.space.file('certified.pdf'), timestamped_pdf: true });
+    assert.equal(out.format, 'asics');
+    assert.match(out.note, /could not put the time stamp inside this PDF .* the bundle holds certified\.pdf\.asics/);
+  } finally {
+    await t.close();
+  }
+});
+
+test('rate_limited is waited for and sent again; a time-stamping failure is not', async () => {
+  let refusals = 2;
+  const t = await setup({
+    files: { 'devis.pdf': DEVIS },
+    respond: (call) => {
+      if (call.path === '/v1/quota') return { status: 503, body: { error: 'timestamp_unavailable' } };
+      if (refusals-- > 0) return { status: 429, headers: { 'retry-after': '2' }, body: { error: 'rate_limited' } };
+      return undefined;
+    },
+  });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.equal(result.isError, undefined, text(result));
+    assert.deepEqual(t.waits, [2000, 2000]);
+    assert.equal(t.api.calls.length, 3);
+    const failed = await t.call('get_quota', {});
+    assert.equal(text(failed), 'The time-stamping service is temporarily unavailable, and nothing was counted. Try again in a few minutes.');
+    assert.equal(t.api.calls.length, 4);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a long rate limit, or one that lasts, goes back to the model with the delay', async () => {
+  const t = await setup({
+    files: { 'devis.pdf': DEVIS },
+    respond: () => ({ status: 429, headers: { 'retry-after': '120' }, body: { error: 'rate_limited' } }),
+  });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.equal(text(result), 'Obsignus asks to slow down. Try again in 120 seconds.');
+    assert.deepEqual(t.waits, []);
+  } finally {
+    await t.close();
+  }
+});
+
+test('the daily limit of a test key says when it resets', async () => {
+  const t = await setup({
+    files: { 'devis.pdf': DEVIS },
+    respond: () => ({ status: 429, headers: { 'retry-after': '3600' }, body: { error: 'test_daily_limit', limit: 50, reset_at: '2026-12-19T00:00:00Z' } }),
+  });
+  try {
+    const result = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
+    assert.equal(text(result), 'This test key has made the 50 test time stamps it may make in a day. It can time-stamp again after midnight UTC (2026-12-19T00:00:00Z).');
+    assert.deepEqual(t.waits, []);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a bundle of a hash is checked with the hash of the file, never the file', async () => {
+  const bundle = makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr' });
+  const t = await setup({ files: { [BUNDLE]: bundle, 'elsewhere/devis.pdf': DEVIS } });
+  try {
+    const result = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE), document_path: t.space.file('elsewhere/devis.pdf') });
+    assert.equal(result.isError, undefined, text(result));
+    assert.deepEqual(result.structuredContent, {
+      ...REPORT,
+      checked: { input: t.space.file(BUNDLE), kind: 'bundle', document: t.space.file('elsewhere/devis.pdf'), sent: 'hash' },
+    });
+    const [call] = t.api.calls;
+    assert.equal(`${call.method} ${call.path}`, 'POST /v1/verify');
+    assert.deepEqual(call.fields, { sha256: sha(DEVIS) });
+    assert.deepEqual(call.files.map((file) => [file.field, file.name]), [['signature', 'devis.pdf.tsr']]);
+    assert.deepEqual(call.files[0].content, TSR);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a bundle of a hash without its file names the file, and the one next to it', async () => {
+  const bundle = makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr' });
+  const t = await setup({ files: { [`alone/${BUNDLE}`]: bundle, [BUNDLE]: bundle, 'devis.pdf': DEVIS } });
+  try {
+    const alone = await t.call('verify_timestamp', { input_path: t.space.file(`alone/${BUNDLE}`) });
+    assert.equal(alone.isError, true);
+    assert.equal(text(alone), 'This proof bundle time-stamps devis.pdf by its hash: give document_path, the path of devis.pdf. Only its SHA-256 hash will be sent.');
+    const beside = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE) });
+    assert.match(text(beside), new RegExp(`${t.space.file('devis.pdf').replaceAll('\\', '\\\\')} is next to the bundle: pass it if it is that file\\.$`));
+    assert.equal(t.api.calls.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a bundle of a time-stamped PDF sends that PDF, and leaves document_path aside', async () => {
+  const timestamped = Buffer.concat([PDF, Buffer.from('% stamp\n')]);
+  const bundle = makeBundle({ object: 'devis-timestamped.pdf', content: timestamped, document: 'devis.pdf', format: 'pdf' });
+  const t = await setup({ files: { [BUNDLE]: bundle, 'devis.pdf': PDF } });
+  try {
+    const alone = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE) });
+    assert.deepEqual(alone.structuredContent.checked, { input: t.space.file(BUNDLE), kind: 'bundle', document: 'devis-timestamped.pdf, in the bundle', sent: 'file' });
+    assert.deepEqual(t.api.calls[0].files.map((file) => [file.field, file.name]), [['file', 'devis-timestamped.pdf']]);
+    assert.deepEqual(t.api.calls[0].files[0].content, timestamped);
+    assert.deepEqual(t.api.calls[0].fields, {});
+
+    const both = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE), document_path: t.space.file('devis.pdf') });
+    assert.equal(both.structuredContent.checked.note, 'devis-timestamped.pdf carries its time stamp inside it and is verified on its own: document_path was not used.');
+    assert.deepEqual(t.api.calls[1].files.map((file) => file.name), ['devis-timestamped.pdf']);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a bundle of an envelope is checked with the hash of the file inside, or of document_path', async () => {
+  const contract = Buffer.from('a word document');
+  const bundle = makeBundle({ object: 'contrat.docx.asics', content: makeEnvelope('contrat.docx', contract), document: 'contrat.docx', format: 'asics' });
+  const t = await setup({ files: { [BUNDLE]: bundle, 'contrat.docx': contract } });
+  try {
+    const alone = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE) });
+    assert.equal(alone.structuredContent.checked.document, 'contrat.docx, in the envelope contrat.docx.asics');
+    assert.equal(alone.structuredContent.checked.sent, 'hash');
+    assert.deepEqual(t.api.calls[0].fields, { sha256: sha(contract) });
+    assert.deepEqual(t.api.calls[0].files.map((file) => [file.field, file.name]), [['signature', 'contrat.docx.tsr']]);
+    assert.deepEqual(t.api.calls[0].files[0].content, TSR);
+
+    await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE), document_path: t.space.file('contrat.docx') });
+    assert.deepEqual(t.api.calls[1].fields, { sha256: sha(contract) });
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a time-stamped PDF alone is sent; a .tsr goes with the hash of its file', async () => {
+  const t = await setup({ files: { 'devis-timestamped.pdf': PDF, 'devis.pdf.tsr': TSR, 'devis.pdf': DEVIS } });
+  try {
+    const pdf = await t.call('verify_timestamp', { input_path: t.space.file('devis-timestamped.pdf') });
+    assert.deepEqual(pdf.structuredContent.checked, { input: t.space.file('devis-timestamped.pdf'), kind: 'pdf', document: t.space.file('devis-timestamped.pdf'), sent: 'file' });
+    assert.deepEqual(t.api.calls[0].files[0].content, PDF);
+
+    const missing = await t.call('verify_timestamp', { input_path: t.space.file('devis.pdf.tsr') });
+    assert.equal(text(missing), 'devis.pdf.tsr is a time-stamp proof: give document_path, the path of the file it time-stamps. Only the hash of that file will be sent.');
+    const token = await t.call('verify_timestamp', { input_path: t.space.file('devis.pdf.tsr'), document_path: t.space.file('devis.pdf') });
+    assert.deepEqual(token.structuredContent.checked, { input: t.space.file('devis.pdf.tsr'), kind: 'token', document: t.space.file('devis.pdf'), sent: 'hash' });
+    assert.deepEqual(t.api.calls[1].fields, { sha256: sha(DEVIS) });
+    assert.deepEqual(t.api.calls[1].files.map((file) => [file.field, file.name]), [['signature', 'devis.pdf.tsr']]);
+    assert.equal(t.api.calls.length, 2);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: an .asics envelope alone is checked by the hash of the file it holds', async () => {
+  const contract = Buffer.from('a word document');
+  const t = await setup({ files: { 'contrat.docx.asics': makeEnvelope('contrat.docx', contract) } });
+  try {
+    const result = await t.call('verify_timestamp', { input_path: t.space.file('contrat.docx.asics') });
+    assert.deepEqual(result.structuredContent.checked, { input: t.space.file('contrat.docx.asics'), kind: 'envelope', document: 'contrat.docx, in the envelope', sent: 'hash' });
+    assert.deepEqual(t.api.calls[0].fields, { sha256: sha(contract) });
+    assert.deepEqual(t.api.calls[0].files.map((file) => [file.field, file.name]), [['signature', 'contrat.docx.tst']]);
+    assert.deepEqual(t.api.calls[0].files[0].content, TOKEN);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp refuses what is no proof, before any call', async () => {
+  const t = await setup({
+    files: {
+      'notes.txt': 'plain text',
+      'photos.zip': makeZip({ 'a.jpg': 'x' }),
+      'damaged.zip': makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr' }).subarray(0, 200),
+    },
+  });
+  try {
+    assert.match(text(await t.call('verify_timestamp', { input_path: t.space.file('notes.txt') })),
+      /^notes\.txt is not a proof bundle, a time-stamped PDF, an \.asics envelope or a \.tsr proof\./);
+    assert.equal(text(await t.call('verify_timestamp', { input_path: t.space.file('photos.zip') })),
+      'photos.zip is a ZIP archive, but not an Obsignus proof bundle or an .asics envelope.');
+    assert.match(text(await t.call('verify_timestamp', { input_path: t.space.file('damaged.zip') })),
+      /^damaged\.zip cannot be opened: The archive has no central directory\. Give it as it was received\.$/);
+    assert.match(text(await t.call('verify_timestamp', { input_path: t.space.file('nowhere.zip') })), /^File not found: /);
+    assert.equal(t.api.calls.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a bundle stored without compression opens too', async () => {
+  const stored = makeZip({
+    'devis.pdf.tsr': TSR,
+    'timestamp.tsr': TSR,
+    'attestation.txt': 'Attestation',
+    'journal.json': JSON.stringify({ format: 'tsr', document: { name: 'devis.pdf' }, events: [] }),
+  }, { deflate: false });
+  const t = await setup({ files: { 'stored.zip': stored, 'devis.pdf': DEVIS } });
+  try {
+    const result = await t.call('verify_timestamp', { input_path: t.space.file('stored.zip'), document_path: t.space.file('devis.pdf') });
+    assert.equal(result.isError, undefined, text(result));
+    assert.deepEqual(t.api.calls[0].fields, { sha256: sha(DEVIS) });
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp words the refusals of the API', async () => {
+  const t = await setup({
+    files: { 'devis.pdf.tsr': TSR, 'devis.pdf': DEVIS },
+    respond: () => ({ status: 422, body: { error: 'signature_unreadable', message: 'The token or signature cannot be read.' } }),
+  });
+  try {
+    const result = await t.call('verify_timestamp', { input_path: t.space.file('devis.pdf.tsr'), document_path: t.space.file('devis.pdf') });
+    assert.equal(text(result), 'The time-stamp proof cannot be read: give the .tsr file as it was received.');
+  } finally {
+    await t.close();
+  }
+});
+
+test('get_quota returns the balance as the API gives it', async () => {
+  const t = await setup();
+  try {
+    const result = await t.call('get_quota', {});
+    assert.deepEqual(result.structuredContent, QUOTA);
+    assert.equal(`${t.api.calls[0].method} ${t.api.calls[0].path}`, 'GET /v1/quota');
+  } finally {
+    await t.close();
+  }
+});
+
+test('an unknown key and an unknown code are told plainly', async () => {
+  const t = await setup({
+    respond: (call) => (call.path === '/v1/quota'
+      ? { status: 401, body: { error: 'invalid_api_key' } }
+      : { status: 400, body: { error: 'something_new', message: 'Something new happened.' } }),
+    files: { 'devis.pdf': DEVIS },
+  });
+  try {
+    assert.match(text(await t.call('get_quota', {})), /^Obsignus did not accept the API key: it may have been revoked or mistyped\. Check OBSIGNUS_API_KEY .*API keys once the account has one\)\.$/);
+    assert.equal(text(await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') })), 'Obsignus refused the request (something_new): Something new happened.');
+  } finally {
+    await t.close();
+  }
+});
+
+test('the tools say what they send and what a call costs', async () => {
+  const t = await setup();
+  try {
+    const byName = Object.fromEntries(t.tools.map((tool) => [tool.name, tool]));
+    assert.deepEqual(Object.keys(byName), ['timestamp_file', 'verify_timestamp', 'get_quota']);
+    assert.match(byName.timestamp_file.description, /only the hash and the file name are sent/);
+    assert.match(byName.timestamp_file.description, /uses one time stamp from the balance of the API key/);
+    assert.match(byName.verify_timestamp.description, /Verifying is free\./);
+    assert.match(byName.get_quota.description, /Reading it is free\./);
+    for (const tool of t.tools) {
+      assert.equal(tool.annotations.title, tool.title);
+      assert.equal(tool.inputSchema.additionalProperties, false);
+      // No price, no seal, and the provider is not named.
+      assert.doesNotMatch(JSON.stringify(tool), /€|EUR|\$\d|seal|Certigna/i);
+    }
+  } finally {
+    await t.close();
+  }
+});

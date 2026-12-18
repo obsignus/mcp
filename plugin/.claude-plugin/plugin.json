@@ -1,0 +1,23 @@
+{
+  "name": "obsignus",
+  "displayName": "Obsignus",
+  "version": "1.0.0",
+  "description": "Give the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, and verify time stamps. Only the hash of a file is sent: the document does not have to leave your computer.",
+  "author": {
+    "name": "Jamal Tantaoui",
+    "email": "contact@obsignus.com",
+    "url": "https://obsignus.com"
+  },
+  "homepage": "https://obsignus.com/api/",
+  "repository": "https://github.com/obsignus/mcp",
+  "license": "MIT",
+  "keywords": ["timestamp", "time stamp", "qualified timestamp", "eidas", "proof of existence", "rfc3161", "mcp"],
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "Obsignus API key",
+      "description": "Starts with obs_live_, or obs_test_ for free test time stamps with no legal value. Create it in your Obsignus dashboard, in the API tab: https://obsignus.com/dashboard/",
+      "sensitive": true
+    }
+  }
+}
