@@ -4,7 +4,7 @@ Give the files of your computer a qualified electronic time stamp from Claude Co
 
 ## What it contains
 
-- **The Obsignus MCP server**, the npm package `obsignus-mcp`, which Claude Code starts on your computer with `npx`. It needs Node.js 22 or later. Its three tools:
+- **The Obsignus MCP server**, the npm package `@obsignus/mcp`, which Claude Code starts on your computer with `npx`. It needs Node.js 22 or later. Its three tools:
   - `timestamp_file` time-stamps a file by its SHA-256 hash, or a PDF itself when you ask for a time-stamped PDF, and writes the proof bundle next to the file. Each time stamp uses one from the balance of your account.
   - `verify_timestamp` checks a proof bundle as it is, a time-stamped PDF, an `.asics` envelope or a `.tsr` proof with its file, for free.
   - `get_quota` returns the balance of your API key, for free.

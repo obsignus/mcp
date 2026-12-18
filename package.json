@@ -1,5 +1,5 @@
 {
-  "name": "obsignus-mcp",
+  "name": "@obsignus/mcp",
   "version": "1.0.0",
   "description": "Official MCP server of the Obsignus API: an AI assistant gives the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, sending only their hash, and verifies time stamps.",
   "license": "MIT",

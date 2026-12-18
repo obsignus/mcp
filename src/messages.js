@@ -47,7 +47,7 @@ const MESSAGES = {
   timestamp_unavailable: 'The time-stamping service is temporarily unavailable, and nothing was counted. Try again in a few minutes.',
   service_unavailable: 'Obsignus is temporarily unavailable, and nothing was counted. Try again in a few minutes.',
   internal_error: `Obsignus met an internal error, and nothing was counted. Try again; if it happens again, report it to ${SUPPORT}.`,
-  not_found: 'Obsignus does not offer this at the moment. Update the obsignus-mcp package, or try again later.',
+  not_found: 'Obsignus does not offer this at the moment. Update the @obsignus/mcp package, or try again later.',
 };
 
 /**

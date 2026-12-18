@@ -8,7 +8,7 @@ MCP server of the Obsignus API. An MCP client starts it and talks to it over std
     "mcpServers": {
       "obsignus": {
         "command": "npx",
-        "args": ["-y", "obsignus-mcp"],
+        "args": ["-y", "@obsignus/mcp"],
         "env": { "OBSIGNUS_API_KEY": "obs_live_YOUR_KEY" }
       }
     }

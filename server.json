@@ -19,7 +19,7 @@
   "packages": [
     {
       "registryType": "npm",
-      "identifier": "obsignus-mcp",
+      "identifier": "@obsignus/mcp",
       "version": "1.0.0",
       "transport": {
         "type": "stdio"

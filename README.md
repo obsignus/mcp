@@ -1,4 +1,4 @@
-# obsignus-mcp
+# @obsignus/mcp
 
 Official [Model Context Protocol](https://modelcontextprotocol.io) server of the [Obsignus API](https://obsignus.com/api/). Your AI assistant gives the files of your computer a qualified electronic time stamp, from a qualified trust service provider under the EU eIDAS regulation, and verifies time stamps. By default only the SHA-256 hash of a file is sent: the document does not have to leave your computer.
 
@@ -15,7 +15,7 @@ A time stamp proves that a file existed, exactly as it is, at a given date and t
 In Claude Code:
 
 ```bash
-claude mcp add --env OBSIGNUS_API_KEY=obs_live_YOUR_KEY --transport stdio obsignus -- npx -y obsignus-mcp
+claude mcp add --env OBSIGNUS_API_KEY=obs_live_YOUR_KEY --transport stdio obsignus -- npx -y @obsignus/mcp
 ```
 
 On Windows, put `cmd /c` before `npx`.
@@ -27,7 +27,7 @@ In Claude Desktop, Cursor and the other clients configured with a JSON file:
   "mcpServers": {
     "obsignus": {
       "command": "npx",
-      "args": ["-y", "obsignus-mcp"],
+      "args": ["-y", "@obsignus/mcp"],
       "env": { "OBSIGNUS_API_KEY": "obs_live_YOUR_KEY" }
     }
   }

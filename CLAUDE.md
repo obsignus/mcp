@@ -28,8 +28,9 @@ elle doit figurer dans le CLAUDE.md de chaque depot.
 
 ## Ce depot
 
-- Serveur MCP officiel de l'API Obsignus : paquet npm `obsignus-mcp`, entree
-  `com.obsignus/obsignus` du registre MCP, plugin Claude Code (`plugin/`).
+- Serveur MCP officiel de l'API Obsignus : paquet npm `@obsignus/mcp` (binaire
+  `obsignus-mcp`), entree `com.obsignus/obsignus` du registre MCP, plugin Claude Code
+  (`plugin/`).
 - Aucune dependance : Node.js execute les sources telles quelles. `src/protocol.js` est
   partage avec les serveurs MCP de Conv2pdf et MailProbe : une correction s'y reporte.
 - Jamais de cle live ni d'appel a l'API de production depuis les tests ou un essai : un

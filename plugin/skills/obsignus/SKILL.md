@@ -2,7 +2,7 @@
 name: obsignus
 description: Time-stamp the files of the user's computer, and verify time stamps, with the Obsignus tools. Use when the user asks to time-stamp a file, to prove that a file existed at a given date (a quote, a contract, an invoice, a design, a manuscript, source code, a photo), to get a time-stamped PDF, or to check an Obsignus proof bundle, a time-stamped PDF, an .asics envelope or a .tsr proof, for one file or for a whole folder.
 license: MIT
-compatibility: Needs the Obsignus MCP server (npm package obsignus-mcp, Node.js 22 or later) and an Obsignus API key.
+compatibility: Needs the Obsignus MCP server (npm package @obsignus/mcp, Node.js 22 or later) and an Obsignus API key.
 ---
 
 # Obsignus
