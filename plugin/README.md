@@ -13,7 +13,7 @@ Give the files of your computer a qualified electronic time stamp from Claude Co
 ## Setup
 
 1. Create an account on [obsignus.com](https://obsignus.com/api/), with your email address only.
-2. Create an API key in your dashboard, in the **API** tab (**API keys** once you have one). A key that starts with `obs_test_` makes free test time stamps, which have no legal value; one that starts with `obs_live_` makes qualified time stamps.
+2. Create an API key in your dashboard, in the **API** tab (**API keys** once you have one). A key that starts with `obs_test_` makes free test time stamps, which have no value as proof; one that starts with `obs_live_` makes qualified time stamps.
 3. Enable the plugin. Claude Code asks for the key and keeps it in the credential store of the system, not in a settings file. To change it later: `/plugin`, **Installed** tab, obsignus, **Configure options**.
 
 ## Data

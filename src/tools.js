@@ -42,7 +42,7 @@ export const TOOLS = [
       '(<file name>.tsr), the certificates, an attestation and a journal: keep it with the file, which is left unchanged. ' +
       'With timestamped_pdf, a PDF of up to 25 MB is sent instead, and the bundle holds <name>-timestamped.pdf, the PDF ' +
       'with the time stamp inside it. Each call that returns a bundle uses one time stamp from the balance of the API ' +
-      'key. A test key makes test time stamps, which have no legal value.',
+      'key. A test key makes test time stamps, which have no value as proof.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -233,7 +233,7 @@ async function timestampFile(args, api, signal) {
       `the bundle holds ${input.name}.asics, an envelope that keeps the PDF unchanged with its time-stamp token.`,
     );
   }
-  if (test) notes.push('This is a test time stamp, made with a test API key: it has no legal value.');
+  if (test) notes.push('This is a test time stamp, made with a test API key: it has no value as proof.');
   if (saved.warning) notes.push(saved.warning);
   return {
     output_path: saved.file,

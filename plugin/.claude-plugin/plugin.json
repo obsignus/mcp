@@ -16,7 +16,7 @@
     "api_key": {
       "type": "string",
       "title": "Obsignus API key",
-      "description": "Starts with obs_live_, or obs_test_ for free test time stamps with no legal value. Create it in your Obsignus dashboard, in the API tab: https://obsignus.com/dashboard/",
+      "description": "Starts with obs_live_, or obs_test_ for free test time stamps with no value as proof. Create it in your Obsignus dashboard, in the API tab: https://obsignus.com/dashboard/",
       "sensitive": true
     }
   }

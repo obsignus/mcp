@@ -188,7 +188,7 @@ test('a pricing address that is not one of Obsignus is not repeated to the model
   }
 });
 
-test('a test key says that its time stamp has no legal value', async () => {
+test('a test key says that its time stamp has no value as proof', async () => {
   const t = await setup({
     files: { 'devis.pdf': DEVIS },
     respond: (call) => {
@@ -201,7 +201,7 @@ test('a test key says that its time stamp has no legal value', async () => {
     const { structuredContent: out } = await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') });
     assert.equal(out.test, true);
     assert.equal(out.quota.mode, 'test');
-    assert.equal(out.note, 'This is a test time stamp, made with a test API key: it has no legal value.');
+    assert.equal(out.note, 'This is a test time stamp, made with a test API key: it has no value as proof.');
   } finally {
     await t.close();
   }

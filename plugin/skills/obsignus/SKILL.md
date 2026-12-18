@@ -19,7 +19,7 @@ The Obsignus tools give the files of the user's computer a qualified electronic 
 - **Only the hash is sent, by default.** `timestamp_file` computes the SHA-256 hash of the file on the computer and sends only the hash and the file name: the document does not have to leave the computer, whatever its type and size. There is no need to warn the user that the file will be uploaded: it is not. The file name is sent, and written in the proof bundle.
 - **The file is sent only for a time-stamped PDF.** Pass `timestamped_pdf: true` only when the user asks for the PDF itself to carry the time stamp: “a time-stamped PDF”, “the PDF with the time stamp inside”. The PDF, of up to 25 MB, is then uploaded to Obsignus, which reads it in memory and does not keep it.
 - **Each time stamp counts.** A call that returns a proof bundle uses one time stamp from the balance of the API key. A refused call and a failure on the side of Obsignus are not counted. `verify_timestamp` and `get_quota` are free.
-- **Test keys.** With a key that starts with `obs_test_`, time stamps are free test time stamps, up to 50 a day, with no legal value: the result has `"test": true`. Tell the user, so that a test proof is never kept as a real one.
+- **Test keys.** With a key that starts with `obs_test_`, time stamps are free test time stamps, up to 50 a day, with no value as proof: the result has `"test": true`. Tell the user, so that a test proof is never kept as a real one.
 - **Give absolute paths.** A relative path is read from the working directory of the server, which may not be the folder the user is in. `~` is the home folder.
 - **No Obsignus tool in the list** means the MCP server is not installed: point the user to https://github.com/obsignus/mcp#installation.
 
@@ -44,7 +44,7 @@ The Obsignus tools give the files of the user's computer a qualified electronic 
 - Give the proof bundle as it is: there is no need to unzip it.
 - A bundle of a hash, the default, and a `.tsr` proof need the file they time-stamp, as `document_path`: only its hash is sent. Without it, the refusal names the file, and points to the one next to the bundle when there is one: use it when it is the file the user means.
 - `verdict` is `intact` when the file is the one time-stamped, unchanged; `invalid` when it changed since, or is another file, two cases that cannot be told apart; `modified` for a PDF with content added after its time stamp; `unsigned` when no time stamp was found.
-- In `timestamps`, `time` is the date of the time stamp in UTC, `qualified` says whether it is a qualified time stamp and `test` whether it is a test one, with no legal value.
+- In `timestamps`, `time` is the date of the time stamp in UTC, `qualified` says whether it is a qualified time stamp and `test` whether it is a test one, with no value as proof.
 - `reason` says why a proof is invalid: `digest_mismatch` for another file or a changed one, `signature_invalid` for a damaged or forged token.
 - `checked.sent` says what left the computer. Verifying is free: when the user is unsure which file was time-stamped, try the candidates one by one.
 

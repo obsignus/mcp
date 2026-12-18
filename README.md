@@ -9,7 +9,7 @@ A time stamp proves that a file existed, exactly as it is, at a given date and t
 ## Installation
 
 1. Create an account on [obsignus.com](https://obsignus.com/api/): an email address is all it takes, with no password and no card.
-2. Create an API key in your [dashboard](https://obsignus.com/dashboard/), in the **API** tab (**API keys** once you have one). A test key, which starts with `obs_test_`, is free: it makes up to 50 test time stamps a day, which have no legal value. A live key, which starts with `obs_live_`, makes qualified time stamps, taken from the packs of your account. Obsignus shows a key only once, when it is created.
+2. Create an API key in your [dashboard](https://obsignus.com/dashboard/), in the **API** tab (**API keys** once you have one). A test key, which starts with `obs_test_`, is free: it makes up to 50 test time stamps a day, which have no value as proof. A live key, which starts with `obs_live_`, makes qualified time stamps, taken from the packs of your account. Obsignus shows a key only once, when it is created.
 3. Add the server to your MCP client, with the key in the `OBSIGNUS_API_KEY` environment variable. It needs [Node.js](https://nodejs.org) 22 or later.
 
 In Claude Code:
@@ -41,7 +41,7 @@ Or, in Claude Code, install the plugin: the same server, with a skill that tells
 /plugin install obsignus@obsignus
 ```
 
-Claude Code asks for the API key when the plugin is enabled, and keeps it in the credential store of the system, not in a settings file. To set it later, run `/plugin configure obsignus@obsignus`, or open `/plugin`, **Installed** tab, obsignus, **Configure options**. Install the plugin or add the server by hand, not both: the assistant would see each tool twice.
+Claude Code asks for the API key when the plugin is enabled, and keeps it in the credential store of the system, not in a settings file. To set it later, run `/plugin configure obsignus@obsignus`, or open `/plugin`, **Installed** tab, obsignus, **Configure options**. Install the plugin or add the server by hand, not both: they start the same server.
 
 For another agent that loads `SKILL.md` skills, add the server as above and take the skill alone: [`plugin/skills/obsignus/SKILL.md`](plugin/skills/obsignus/SKILL.md) in this repository.
 
@@ -62,7 +62,7 @@ Then ask for what you need: “time-stamp devis.pdf”, “time-stamp every invo
 - **Verifying.** `verify_timestamp` takes the bundle as it is. A bundle of a hash, or a `.tsr` proof, also needs the file it time-stamps: only its hash is sent, with the token. A time-stamped PDF carries its time stamp inside it, so it is sent itself. An `.asics` envelope is opened on your computer, and only its token and the hash of the file inside are sent.
 - **Nothing is overwritten.** When the name of the bundle is taken, the server writes `obsignus-ts_<id> (2).zip`. The assistant can choose the place with `output_path`; if a file is already there, or if the folder cannot be written, the tool refuses before anything is time-stamped.
 - **Quota.** Each time stamp uses one from the balance of your API key. A refused call and a failure on the side of Obsignus count for nothing. Verifying and `get_quota` are free.
-- **Test keys.** A test key makes free test time stamps, up to 50 a day. The result says so: they have no legal value.
+- **Test keys.** A test key makes free test time stamps, up to 50 a day. The result says so: they have no value as proof.
 - **Rate limit.** When the API asks to slow down, the server waits for the delay it gives and tries again, twice at most and only for delays of 30 seconds or less; otherwise the assistant gets the delay to wait. A time stamp that failed is never sent again on its own: the assistant decides.
 - **Errors.** A refusal comes back to the assistant as a sentence it can act on: the file to give with a proof, the balance used up, the key to set. A cancelled call leaves no file behind.
 - **Without a key.** The server starts and lists its tools; a call explains how to set `OBSIGNUS_API_KEY`.
