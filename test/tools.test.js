@@ -311,6 +311,127 @@ test('verify_timestamp: a bundle of a hash without its file names the file, and 
   }
 });
 
+// The API as it judges a hash: intact for the file time-stamped, not for another one.
+const judge = (call) => {
+  if (call.path !== '/v1/verify') return undefined;
+  const same = call.fields.sha256 === sha(DEVIS);
+  return { body: same ? REPORT : { ...REPORT, verdict: 'invalid', reason: 'digest_mismatch' } };
+};
+
+test('verify_timestamp: a bundle that also holds its file is checked as it is, with the hash of that file', async () => {
+  const bundle = makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr', kept: { 'devis.pdf': DEVIS } });
+  const t = await setup({ files: { [BUNDLE]: bundle }, respond: judge });
+  try {
+    const result = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE) });
+    assert.equal(result.isError, undefined, text(result));
+    assert.deepEqual(result.structuredContent, {
+      ...REPORT,
+      checked: { input: t.space.file(BUNDLE), kind: 'bundle', document: 'devis.pdf, in the bundle', sent: 'hash' },
+    });
+    // The file itself is never sent: its hash and the token only.
+    const [call] = t.api.calls;
+    assert.deepEqual(call.fields, { sha256: sha(DEVIS) });
+    assert.deepEqual(call.files.map((file) => [file.field, file.name]), [['signature', 'devis.pdf.tsr']]);
+    assert.deepEqual(call.files[0].content, TSR);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: document_path goes before the file in the bundle', async () => {
+  const other = Buffer.from('Quote 2026-117: 9,900 EUR');
+  const bundle = makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr', kept: { 'devis.pdf': DEVIS } });
+  const t = await setup({ files: { [BUNDLE]: bundle, 'elsewhere/devis.pdf': other }, respond: judge });
+  try {
+    const result = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE), document_path: t.space.file('elsewhere/devis.pdf') });
+    assert.equal(result.isError, undefined, text(result));
+    assert.equal(result.structuredContent.checked.document, t.space.file('elsewhere/devis.pdf'));
+    assert.equal(result.structuredContent.verdict, 'invalid');
+    assert.deepEqual(t.api.calls.map((call) => call.fields), [{ sha256: sha(other) }]);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a file changed in the bundle comes out as changed', async () => {
+  const changed = Buffer.concat([DEVIS, Buffer.from('.')]);
+  const bundle = makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr', kept: { 'devis.pdf': changed } });
+  const t = await setup({ files: { [BUNDLE]: bundle }, respond: judge });
+  try {
+    const { structuredContent: report } = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE) });
+    assert.deepEqual([report.verdict, report.reason, report.checked.document], ['invalid', 'digest_mismatch', 'devis.pdf, in the bundle']);
+    assert.deepEqual(t.api.calls[0].fields, { sha256: sha(changed) });
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a bundle zipped again with its file is recognised, whatever wrote the names', async () => {
+  // The proof is named by Obsignus, which composes the accents and closes up the blanks.
+  const proof = 'devis \u00e9t\u00e9.pdf.tsr';
+  const original = 'devis  e\u0301te\u0301.pdf';
+  const make = (more) => makeBundle({ object: proof, content: TSR, document: 'devis \u00e9t\u00e9.pdf', format: 'tsr', kept: { [original]: DEVIS }, folder: 'site/', ...more });
+  // A long name is cut to 120 characters, its extension kept.
+  const long = `${'a'.repeat(130)}.pdf`;
+  const cut = `${'a'.repeat(116)}.pdf.tsr`;
+  const files = { 'windows.zip': make(), 'macos.zip': make({ zip: { utf8Flag: false } }), 'long.zip': make({ object: cut, kept: { [long]: DEVIS } }) };
+  const t = await setup({ files, respond: judge });
+  try {
+    for (const [name, document] of [['windows.zip', original], ['macos.zip', original], ['long.zip', long]]) {
+      const result = await t.call('verify_timestamp', { input_path: t.space.file(name) });
+      assert.equal(result.isError, undefined, `${name}: ${text(result)}`);
+      assert.equal(result.structuredContent.checked.document, `${document}, in the bundle`);
+      assert.equal(result.structuredContent.verdict, 'intact');
+    }
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp refuses a bundle with two files that are not a file and its proof', async () => {
+  const bundle = (kept) => makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr', kept });
+  const t = await setup({ files: { 'other.zip': bundle({ 'facture.pdf': DEVIS }), 'three.zip': bundle({ 'devis.pdf': DEVIS, 'notes.txt': 'x' }) } });
+  try {
+    for (const name of ['other.zip', 'three.zip']) {
+      assert.equal(text(await t.call('verify_timestamp', { input_path: t.space.file(name) })),
+        `${name} is a ZIP archive, but not an Obsignus proof bundle or an .asics envelope.`);
+    }
+    assert.equal(t.api.calls.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a file that cannot be read in the bundle is asked for, and is not needed when it is given', async () => {
+  const bundle = makeBundle({ object: 'devis.pdf.tsr', content: TSR, document: 'devis.pdf', format: 'tsr', kept: { 'devis.pdf': DEVIS } });
+  // The file is the first entry: its method becomes one that no one reads here (LZMA).
+  bundle.writeUInt16LE(14, bundle.indexOf(Buffer.from('504b0102', 'hex')) + 10);
+  const t = await setup({ files: { [BUNDLE]: bundle, 'devis.pdf': DEVIS }, respond: judge });
+  try {
+    const alone = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE) });
+    assert.equal(text(alone), 'The file in this proof bundle cannot be read: devis.pdf uses a compression method this server does not read. ' +
+      'Give document_path, the path of devis.pdf. Only its SHA-256 hash will be sent.');
+    assert.equal(t.api.calls.length, 0);
+    const given = await t.call('verify_timestamp', { input_path: t.space.file(BUNDLE), document_path: t.space.file('devis.pdf') });
+    assert.equal(given.structuredContent.verdict, 'intact');
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp: a file too large for a proof is not read, and the way to check a bundle with a large file is given', async () => {
+  const t = await setup({ files: { 'video.zip': '' } });
+  try {
+    await fs.truncate(t.space.file('video.zip'), 60 * 1024 * 1024);
+    assert.equal(text(await t.call('verify_timestamp', { input_path: t.space.file('video.zip') })),
+      'video.zip weighs 60.0 MB, more than a proof bundle, a time-stamped PDF, an .asics envelope or a .tsr proof of Obsignus. ' +
+      'If it is a proof bundle that also holds a large file, unzip it, then give its .tsr proof as input_path and that file as document_path.');
+    assert.equal(t.api.calls.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
 test('verify_timestamp: a bundle of a time-stamped PDF sends that PDF, and leaves document_path aside', async () => {
   const timestamped = Buffer.concat([PDF, Buffer.from('% stamp\n')]);
   const bundle = makeBundle({ object: 'devis-timestamped.pdf', content: timestamped, document: 'devis.pdf', format: 'pdf' });
@@ -468,6 +589,7 @@ test('the tools say what they send and what a call costs', async () => {
     assert.match(byName.timestamp_file.description, /only the hash and the file name are sent/);
     assert.match(byName.timestamp_file.description, /uses one time stamp from the balance of the API key/);
     assert.match(byName.verify_timestamp.description, /Verifying is free\./);
+    assert.match(byName.verify_timestamp.description, /unless the bundle holds that file next to its proof/);
     assert.match(byName.get_quota.description, /Reading it is free\./);
     for (const tool of t.tools) {
       assert.equal(tool.annotations.title, tool.title);

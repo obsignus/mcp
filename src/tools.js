@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ApiError } from './api.js';
 import { InputError, checkFolder, discardOutput, inputFile, reserveOutput, resolvePath, sha256Bytes, sha256File, writeNew } from './files.js';
 import { NO_KEY, apiErrorText } from './messages.js';
-import { ZipError, entries, isEncryptedPdf, isPdf, isTimestampToken, isZip, openBundle, openEnvelope } from './zip.js';
+import { ZipError, entries, isEncryptedPdf, isPdf, isTimestampToken, isZip, openBundle, openEnvelope, read } from './zip.js';
 
 export const INSTRUCTIONS =
   'Obsignus gives the files of this computer a qualified electronic time stamp, from a qualified trust service ' +
@@ -78,9 +78,9 @@ export const TOOLS = [
       'Checks a time stamp: whether the file is unchanged since it was time-stamped, at which date and time, and whether ' +
       'the time stamp is qualified. input_path is an Obsignus proof bundle (.zip), as it is, without unzipping it; a ' +
       'time-stamped PDF; an .asics envelope; or a .tsr proof. A proof bundle of a hash and a .tsr proof also need ' +
-      'document_path, the file they time-stamp. The hash of the document is computed on this computer, and only the ' +
-      'time-stamp token and that hash are sent. A time-stamped PDF is sent itself, since its time stamp is inside it; ' +
-      'Obsignus does not keep it. Verifying is free.',
+      'document_path, the file they time-stamp, unless the bundle holds that file next to its proof. The hash of the ' +
+      'document is computed on this computer, and only the time-stamp token and that hash are sent. A time-stamped PDF is ' +
+      'sent itself, since its time stamp is inside it; Obsignus does not keep it. Verifying is free.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -92,7 +92,8 @@ export const TOOLS = [
         document_path: {
           type: 'string',
           description:
-            'Path of the file the proof time-stamps, for a proof bundle of a hash or a .tsr proof. Only its SHA-256 hash is sent.',
+            'Path of the file the proof time-stamps, for a proof bundle of a hash or a .tsr proof. Only its SHA-256 hash is ' +
+            'sent. When the bundle holds that file too, leave it out, or give it to check your own copy instead.',
         },
       },
       required: ['input_path'],
@@ -266,10 +267,15 @@ async function documentHash(args, signal) {
 async function verifyTimestamp(args, api, signal) {
   const input = await inputFile(args.input_path, 'input_path');
   if (args.document_path !== undefined) resolvePath(args.document_path, 'document_path');
-  // A proof bundle weighs what its time-stamped PDF weighs, 25 MB at most, with its proof;
-  // beyond that, a file is no proof of Obsignus, and it is not read into memory.
+  // A proof bundle weighs what its time-stamped PDF weighs, 25 MB at most, with its proof.
+  // Beyond that, a file is no proof of Obsignus, or it is a bundle kept with a large file:
+  // it is not read into memory.
   if (input.size > 2 * MAX_FILE_BYTES + 1024 * 1024) {
-    throw new InputError(`${input.name} weighs ${megabytes(input.size)}: it is not a proof bundle, a time-stamped PDF, an .asics envelope or a .tsr proof of Obsignus.`);
+    throw new InputError(
+      `${input.name} weighs ${megabytes(input.size)}, more than a proof bundle, a time-stamped PDF, an .asics envelope or a .tsr ` +
+      'proof of Obsignus. If it is a proof bundle that also holds a large file, unzip it, then give its .tsr proof as input_path ' +
+      'and that file as document_path.',
+    );
   }
   const bytes = await fs.readFile(input.path);
   const unused = (name) => (args.document_path !== undefined
@@ -353,6 +359,20 @@ async function verifyTimestamp(args, api, signal) {
     });
   }
   if (objectKind === 'token') {
+    // The file kept with its proof: its hash is computed here, as for any other file.
+    if (args.document_path === undefined && bundle.file) {
+      let kept;
+      try {
+        kept = read(bytes, bundle.file.entry);
+      } catch (error) {
+        if (!(error instanceof ZipError)) throw error;
+        throw new InputError(
+          `The file in this proof bundle cannot be read: ${error.message} Give document_path, the path of ` +
+          `${bundle.file.name}. Only its SHA-256 hash will be sent.`,
+        );
+      }
+      return sendHash(object.bytes, object.name, sha256Bytes(kept), { ...checked, document: `${bundle.file.name}, in the bundle` });
+    }
     if (args.document_path === undefined) {
       const name = original ?? object.name.replace(/\.tsr$/i, '');
       let hint = '';
