@@ -28,7 +28,7 @@ The Obsignus tools give the files of the user's computer a qualified electronic 
 | Tool | Use it to | To know |
 |---|---|---|
 | `timestamp_file` | Time-stamp a file | By its hash, unless the user asks for a time-stamped PDF. `language` sets the language of the attestation in the bundle, `en` or `fr`; by default, the language of the Obsignus account |
-| `verify_timestamp` | Check a time stamp | `input_path` is the proof bundle as it is, a time-stamped PDF, an `.asics` envelope or a `.tsr` proof. `document_path` is the file they time-stamp, for a bundle of a hash or a `.tsr` proof |
+| `verify_timestamp` | Check a time stamp | `input_path` is the proof bundle as it is, a time-stamped PDF, an `.asics` envelope or a `.tsr` proof. `document_path` is the file they time-stamp, for a bundle of a hash or a `.tsr` proof, unless the bundle holds it |
 | `get_quota` | Know what is left | The time stamps left and their expiry, or for a test key the test time stamps made today |
 
 ## Results
@@ -43,6 +43,7 @@ The Obsignus tools give the files of the user's computer a qualified electronic 
 
 - Give the proof bundle as it is: there is no need to unzip it.
 - A bundle of a hash, the default, and a `.tsr` proof need the file they time-stamp, as `document_path`: only its hash is sent. Without it, the refusal names the file, and points to the one next to the bundle when there is one: use it when it is the file the user means.
+- A bundle may also hold the file, next to its proof: `document_path` is not needed, and `checked.document` says “in the bundle”. The result is about that copy: to check another one, give it as `document_path`.
 - `verdict` is `intact` when the file is the one time-stamped, unchanged; `invalid` when it changed since, or is another file, two cases that cannot be told apart; `modified` for a PDF with content added after its time stamp; `unsigned` when no time stamp was found.
 - In `timestamps`, `time` is the date of the time stamp in UTC, `qualified` says whether it is a qualified time stamp and `test` whether it is a test one, with no value as proof.
 - `reason` says why a proof is invalid: `digest_mismatch` for another file or a changed one, `signature_invalid` for a damaged or forged token.

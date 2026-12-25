@@ -3,7 +3,7 @@
   "name": "com.obsignus/obsignus",
   "title": "Obsignus",
   "description": "Give your files a qualified eIDAS time stamp, sending only their hash, and verify time stamps.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://obsignus.com/api/",
   "icons": [
     {
@@ -20,7 +20,7 @@
     {
       "registryType": "npm",
       "identifier": "@obsignus/mcp",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "transport": {
         "type": "stdio"
       },

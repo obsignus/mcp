@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-25)
 
 - `verify_timestamp` checks a proof bundle that also holds the file it time-stamps, next to its proof (`devis.pdf` and `devis.pdf.tsr`), such as the examples of the Obsignus website or a folder zipped again with the file. It said that such an archive was not a proof bundle. The hash of the file is computed on the computer, and the file is not sent; `checked.document` says that the file is the one in the bundle. A file given as `document_path` goes first.
 - An archive too large to be a proof bundle gets a message that says how to check a bundle kept with a large file.

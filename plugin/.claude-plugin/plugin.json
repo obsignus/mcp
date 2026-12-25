@@ -1,7 +1,7 @@
 {
   "name": "obsignus",
   "displayName": "Obsignus",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Give the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, and verify time stamps. Only the hash of a file is sent: the document does not have to leave your computer.",
   "author": {
     "name": "Jamal Tantaoui",
