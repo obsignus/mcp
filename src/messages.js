@@ -7,9 +7,12 @@ const KEYS_PLACE = `in the Obsignus dashboard, ${KEYS_URL}, in the API tab (API 
 const PRICING_URL = 'https://obsignus.com/pricing/';
 const SUPPORT = 'contact@obsignus.com';
 
-export const NO_KEY =
-  'No Obsignus API key. Set the OBSIGNUS_API_KEY environment variable in the configuration of this MCP server. ' +
-  `Keys are created ${KEYS_PLACE}.`;
+// Where the user sets the key: the option of the Claude Code plugin, or the variable of the server.
+const KEY_SETTING =
+  'the “Obsignus API key” option of the Obsignus plugin in Claude Code (/plugin, Installed tab, obsignus, Configure options), ' +
+  'or the OBSIGNUS_API_KEY environment variable in the configuration of this MCP server';
+
+export const NO_KEY = `No Obsignus API key. Set ${KEY_SETTING}. Keys are created ${KEYS_PLACE}.`;
 
 // A table entry for a value from the API, never a property every object inherits.
 const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
@@ -19,7 +22,7 @@ const pricing = (body) =>
   typeof body.pricing_url === 'string' && /^https:\/\/obsignus\.com\//.test(body.pricing_url) ? body.pricing_url : PRICING_URL;
 
 const BAD_KEY =
-  `Obsignus did not accept the API key: it may have been revoked or mistyped. Check OBSIGNUS_API_KEY in the configuration of this MCP server. Keys are created ${KEYS_PLACE}.`;
+  `Obsignus did not accept the API key: it may have been revoked or mistyped. Check ${KEY_SETTING}. Keys are created ${KEYS_PLACE}.`;
 
 // One entry per code of the `error` field, as text or built from the response body. The
 // codes a correct request of this server cannot meet (a malformed field, both the file and

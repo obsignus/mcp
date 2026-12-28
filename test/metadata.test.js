@@ -14,6 +14,8 @@ const entry = require('../server.json');
 const plugin = require('../plugin/.claude-plugin/plugin.json');
 const marketplace = require('../.claude-plugin/marketplace.json');
 const pluginServers = require('../plugin/.mcp.json');
+const pluginPackage = require('../plugin/package.json');
+const pluginLock = require('../plugin/package-lock.json');
 
 const read = (file) => fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8');
 const SKILL = 'plugin/skills/obsignus/SKILL.md';
@@ -61,9 +63,24 @@ test('the plugin starts this package at this version, with the API key of its op
   const server = pluginServers.mcpServers.obsignus;
   // The Claude directory asks for the exact version of a package that npx runs.
   assert.deepEqual([server.command, ...server.args], ['npx', '-y', `${pkg.name}@${pkg.version}`]);
-  assert.deepEqual(server.env, { OBSIGNUS_API_KEY: '${user_config.api_key}' });
+  // The only variable name the directory accepts for the api_key option.
+  assert.deepEqual(server.env, { CLAUDE_PLUGIN_OPTION_API_KEY: '${user_config.api_key}' });
   // Sensitive: the key goes to the credential store of the system, not to a settings file.
   assert.equal(plugin.userConfig.api_key.sensitive, true);
+});
+
+// scripts/plugin-lock.mjs writes both files. The Publish workflow checks the hash itself, against the
+// package it is about to publish.
+test('the lockfile of the plugin locks this package alone, from the npm registry', () => {
+  const dependencies = { [pkg.name]: pkg.version };
+  assert.deepEqual(pluginPackage, { dependencies });
+  assert.equal(pluginLock.lockfileVersion, 3);
+  const { '': root, [`node_modules/${pkg.name}`]: locked, ...others } = pluginLock.packages;
+  assert.deepEqual(root, { dependencies });
+  assert.deepEqual(others, {});
+  assert.equal(locked.version, pkg.version);
+  assert.equal(locked.resolved, `https://registry.npmjs.org/@obsignus/mcp/-/mcp-${pkg.version}.tgz`);
+  assert.match(locked.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
 });
 
 test('the README and the skill name the tools of the server, and no other', async () => {
@@ -85,6 +102,20 @@ test('the skill has the front matter the Agent Skills format asks for', async ()
   assert.equal(field('name'), 'obsignus');
   assert.ok(field('description').length <= 1024, `description is ${field('description').length} characters long`);
   assert.ok(field('compatibility').length <= 500);
+  // Next to a lockfile, the Claude directory refuses a skill that pre-approves the tools of the server.
+  assert.equal(field('allowed-tools'), undefined);
+});
+
+// The Claude directory shows the README of the plugin on the listing, and refuses a plugin whose text
+// adds a server the plugin does not declare: the installation by hand stays in the README of the repository.
+test('the texts of the plugin install nothing, and its README links to what the listing shows', async () => {
+  const readme = await read('plugin/README.md');
+  for (const text of [readme, await read(SKILL)]) {
+    assert.doesNotMatch(text, /mcp add|npx -y|npm install|marketplace add|mcpServers|#installation|OBSIGNUS_API_KEY/);
+  }
+  for (const link of ['privacy/', 'terms/', 'docs/']) {
+    assert.ok(readme.includes(`https://obsignus.com/${link}`), `the README does not link to ${link}`);
+  }
 });
 
 test('the texts keep to what Obsignus says of itself', async () => {

@@ -4,10 +4,9 @@
 # Authentication is npm Trusted Publishing (OIDC): the package on npmjs.com trusts
 # this repository and this workflow file, so no npm token is stored anywhere.
 #
-# To release: set the version in package.json, server.json and the plugin, date
-# its section in CHANGELOG.md, commit, then push a tag named after the version, by
-# its ref. Once npm has the package, the release job creates the tag's GitHub
-# release from that section.
+# To release: follow "Releasing" in README.md, up to the push of a tag named after
+# the version, by its ref. Once npm has the package, the release job creates the
+# tag's GitHub release from its section of CHANGELOG.md.
 
 name: Publish
 
@@ -45,6 +44,10 @@ jobs:
 
       - name: The tag is the version of the package
         run: test "$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      # Claude Code refuses to install a package that does not have the hash of the lockfile.
+      - name: The lockfile of the plugin has the hash of the package
+        run: node scripts/plugin-lock.mjs && git diff --exit-code -- plugin
 
       - name: Publish
         run: npm publish --access public

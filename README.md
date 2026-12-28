@@ -1,5 +1,7 @@
 # @obsignus/mcp
 
+[![Obsignus MCP server on Glama](https://glama.ai/mcp/servers/obsignus/mcp/badges/score.svg)](https://glama.ai/mcp/servers/obsignus/mcp)
+
 Official [Model Context Protocol](https://modelcontextprotocol.io) server of the [Obsignus API](https://obsignus.com/api/). Your AI assistant gives the files of your computer a qualified electronic time stamp, from a qualified trust service provider under the EU eIDAS regulation, and verifies time stamps. By default only the SHA-256 hash of a file is sent: the document does not have to leave your computer.
 
 A time stamp proves that a file existed, exactly as it is, at a given date and time. It is not a signature: it does not say who wrote or approved the file.
@@ -67,7 +69,7 @@ Each tool declares the fields of its answer in its `outputSchema`, for a client 
 - **Test keys.** A test key makes free test time stamps, up to 50 a day. The result says so: they have no value as proof.
 - **Rate limit.** When the API asks to slow down, the server waits for the delay it gives and tries again, twice at most and only for delays of 30 seconds or less; otherwise the assistant gets the delay to wait. A time stamp that failed is never sent again on its own: the assistant decides.
 - **Errors.** A refusal comes back to the assistant as a sentence it can act on: the file to give with a proof, the balance used up, the key to set. A cancelled call leaves no file behind.
-- **Without a key.** The server starts and lists its tools; a call explains how to set `OBSIGNUS_API_KEY`.
+- **Without a key.** The server starts and lists its tools; a call explains where to set it.
 
 Every request carries `User-Agent: obsignus-mcp/<version>`.
 
@@ -83,21 +85,24 @@ runs the tests against a fake Obsignus API on a local port: no key and no networ
 
 ### Plugin
 
-`plugin/` holds the Claude Code plugin: its manifest, the `.mcp.json` that starts the published package with `npx`, at the version of this repository, and the skill, `plugin/skills/obsignus/SKILL.md`. `.claude-plugin/marketplace.json` is the catalogue that lets Claude Code install the plugin from this repository. Neither is part of the npm package. `npm test` checks that the plugin starts the package at its version and that the README and the skill name the tools the server has.
+`plugin/` holds the Claude Code plugin: its manifest, the `.mcp.json` that starts the published package with `npx`, at the version of this repository, a `package.json` and a `package-lock.json` that lock this package, the skill, `plugin/skills/obsignus/SKILL.md`, and `plugin/README.md`, the text of the listing in the Claude directory. `.claude-plugin/marketplace.json` is the catalogue that lets Claude Code install the plugin from this repository. Neither is part of the npm package. `npm test` checks that the plugin starts the package at its version and locks it, that the README and the skill name the tools the server has, and that the texts of the plugin install nothing.
+
+The Claude directory sets three rules for `plugin/`. `.mcp.json` names an exact version of the package. The API key goes to the server as `CLAUDE_PLUGIN_OPTION_API_KEY`, which the server reads before `OBSIGNUS_API_KEY`. The README and the skill name no server that the plugin does not declare, so the installation by hand is described only in this file. The directory also recommends the lockfile, and asks for one before it gives its Verified badge: Claude Code installs the locked package with the plugin, and `npx` starts the same version. Next to a lockfile, a skill may not pre-approve the tools of the server in `allowed-tools`. The root of the repository has no lockfile: the package has no dependency, and the directory warns about one above `plugin/`.
 
 ```bash
 claude plugin validate . --strict
 claude --plugin-dir ./plugin
 ```
 
-check the manifests, then start a session with the plugin loaded from the folder, without installing it. `plugin/.claude-plugin/icon.png` is the icon of the listing in the Claude directory: the directory takes it the first time the plugin is submitted, and a later change does not reach the listing. A user gets a change of the plugin or of the skill when the version changes: it ships with a release.
+check the manifests, then start a session with the plugin loaded from the folder, without installing it. The server only starts once the version in `.mcp.json` is on npm. `plugin/.claude-plugin/icon.png` is the icon of the listing in the Claude directory: the directory takes it the first time the plugin is submitted, and a later change does not reach the listing. A user gets a change of the plugin or of the skill when the version changes: it ships with a release.
 
 ### Releasing
 
 1. Set the version in `package.json`, `server.json`, `plugin/.claude-plugin/plugin.json` and `plugin/.mcp.json`, and date its section in `CHANGELOG.md`.
-2. Run `npm test`.
-3. Commit, then push a tag named after the version, by its ref: `git push origin refs/tags/1.2.3`. The **Publish** workflow publishes the package to npm through Trusted Publishing, with a provenance statement, then creates the GitHub release of the tag from its section of `CHANGELOG.md`.
+2. Run `node scripts/plugin-lock.mjs`, then `npm test`. The script writes the lockfile of the plugin, with the hash of the package about to be published: run it again after any change to a file of the package, this one included.
+3. Commit, then push a tag named after the version, by its ref and without `main`: `git push origin refs/tags/1.2.3`. The **Publish** workflow checks the hash, publishes the package to npm through Trusted Publishing, with a provenance statement, then creates the GitHub release of the tag from its section of `CHANGELOG.md`. Push `main` a few minutes later, once npm serves the version, since the plugin on `main` installs and starts it.
 4. Publish the entry of the [MCP Registry](https://registry.modelcontextprotocol.io): `mcp-publisher login http --domain obsignus.com`, then `mcp-publisher publish`. The name `com.obsignus/obsignus` is proved by the public key served at `https://obsignus.com/.well-known/mcp-registry-auth`.
+5. The [Claude directory](https://claude.ai/directory/manage) finds the new commit of `main` by itself, within about 6 hours, and checks it: look at the result on the page of the plugin.
 
 ## Resources
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 (2026-12-28)
+
+- The plugin has a lockfile with the hash of the package it starts, as the Claude directory recommends. Claude Code installs that package with the plugin.
+- The key set in the Claude Code plugin goes before an `OBSIGNUS_API_KEY` variable already set on the computer.
+- The message about a missing or refused key says where to set it in the plugin too.
+
 ## 1.1.0 (2026-12-28)
 
 - The three tools declare the format of their answers (`outputSchema`): a client that writes code, or checks what it receives, knows the fields before the first call. The answers themselves do not change.

@@ -2,9 +2,9 @@
   "mcpServers": {
     "obsignus": {
       "command": "npx",
-      "args": ["-y", "@obsignus/mcp@1.1.0"],
+      "args": ["-y", "@obsignus/mcp@1.1.1"],
       "env": {
-        "OBSIGNUS_API_KEY": "${user_config.api_key}"
+        "CLAUDE_PLUGIN_OPTION_API_KEY": "${user_config.api_key}"
       }
     }
   }

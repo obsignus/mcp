@@ -2,7 +2,7 @@
 name: obsignus
 description: Time-stamp the files of the user's computer, and verify time stamps, with the Obsignus tools. Use when the user asks to time-stamp a file, to prove that a file existed at a given date (a quote, a contract, an invoice, a design, a manuscript, source code, a photo), to get a time-stamped PDF, or to check an Obsignus proof bundle, a time-stamped PDF, an .asics envelope or a .tsr proof, for one file or for a whole folder.
 license: MIT
-compatibility: Needs the Obsignus MCP server (npm package @obsignus/mcp, Node.js 22 or later) and an Obsignus API key.
+compatibility: Needs the Obsignus MCP server, Node.js 22 or later to run it, and an Obsignus API key.
 ---
 
 # Obsignus
@@ -21,7 +21,7 @@ The Obsignus tools give the files of the user's computer a qualified electronic 
 - **Each time stamp counts.** A call that returns a proof bundle uses one time stamp from the balance of the API key. A refused call and a failure on the side of Obsignus are not counted. `verify_timestamp` and `get_quota` are free.
 - **Test keys.** With a key that starts with `obs_test_`, time stamps are free test time stamps, up to 50 a day, with no value as proof: the result has `"test": true`. Tell the user, so that a test proof is never kept as a real one.
 - **Give absolute paths.** A relative path is read from the working directory of the server, which may not be the folder the user is in. `~` is the home folder.
-- **No Obsignus tool in the list** means the MCP server is not installed: point the user to https://github.com/obsignus/mcp#installation.
+- **No Obsignus tool in the list** means the Obsignus MCP server is not running: in Claude Code, the Obsignus plugin starts it once enabled in `/plugin`, and Node.js 22 or later must be installed.
 
 ## The three tools
 
@@ -63,4 +63,4 @@ A refusal comes back as a sentence that says what to change. Read it before call
 - **A used-up balance.** The message gives the page where the user buys more time stamps. Do not try again.
 - **A failure on the side of Obsignus is not counted.** Try once more, then report it.
 - **No answer in time.** Call `get_quota` before trying again: the time stamp may have been counted.
-- **No API key.** In Claude Code with the Obsignus plugin, the key is the “Obsignus API key” option of the plugin: `/plugin configure obsignus@obsignus`, or `/plugin`, Installed tab, obsignus, Configure options. Elsewhere it is the `OBSIGNUS_API_KEY` variable in the configuration of the MCP server. The user sets it there: never ask for the key in the conversation.
+- **No API key.** In Claude Code with the Obsignus plugin, the key is the “Obsignus API key” option of the plugin: `/plugin`, Installed tab, obsignus, Configure options. The user sets it there: never ask for the key in the conversation.

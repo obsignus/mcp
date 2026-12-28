@@ -1,3 +1,4 @@
 node_modules/
 .secrets/
 *.tgz
+/package-lock.json

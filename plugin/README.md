@@ -4,7 +4,7 @@ Give the files of your computer a qualified electronic time stamp from Claude Co
 
 ## What it contains
 
-- **The Obsignus MCP server**, the npm package `@obsignus/mcp`, which Claude Code starts on your computer with `npx`. It needs Node.js 22 or later. Its three tools:
+- **The Obsignus MCP server**, which Claude Code starts on your computer. It is the npm package [`@obsignus/mcp`](https://www.npmjs.com/package/@obsignus/mcp), started with `npx` at the exact version written in the plugin. Claude Code also installs that version with the plugin, from a lockfile that holds its hash. It is plain JavaScript without any dependency, and its source is in [this repository](https://github.com/obsignus/mcp). It reads the file a tool is given and writes the proof bundle next to it, without ever overwriting a file. Its three tools:
   - `timestamp_file` time-stamps a file by its SHA-256 hash, or a PDF itself when you ask for a time-stamped PDF, and writes the proof bundle next to the file. Each time stamp uses one from the balance of your account.
   - `verify_timestamp` checks a proof bundle as it is, a time-stamped PDF, an `.asics` envelope or a `.tsr` proof with its file, for free.
   - `get_quota` returns the balance of your API key, for free.
@@ -12,20 +12,24 @@ Give the files of your computer a qualified electronic time stamp from Claude Co
 
 ## Setup
 
-1. Create an account on [obsignus.com](https://obsignus.com/api/), with your email address only.
-2. Create an API key in your dashboard, in the **API** tab (**API keys** once you have one). A key that starts with `obs_test_` makes free test time stamps, which have no value as proof; one that starts with `obs_live_` makes qualified time stamps.
-3. Enable the plugin. Claude Code asks for the key and keeps it in the credential store of the system, not in a settings file. To change it later: `/plugin`, **Installed** tab, obsignus, **Configure options**.
+1. Install [Node.js](https://nodejs.org) 22 or later.
+2. Create an account on [obsignus.com](https://obsignus.com/api/), with your email address only.
+3. Create an API key in your dashboard, in the **API** tab (**API keys** once you have one). A key that starts with `obs_test_` makes free test time stamps, which have no value as proof; one that starts with `obs_live_` makes qualified time stamps.
+4. Enable the plugin. Claude Code asks for the key and keeps it in the credential store of the system, not in a settings file. To change it later: `/plugin`, **Installed** tab, obsignus, **Configure options**.
+
+Then ask for what you need: “time-stamp devis.pdf”, “time-stamp every invoice in this folder”, “I want devis.pdf back as a time-stamped PDF”, “verify this proof bundle”.
 
 ## Data
 
-- By default, only the SHA-256 hash of a file and its name are sent to `https://api.obsignus.com`, with your API key in the `Authorization` header. They are used to obtain the time-stamp token and are not kept.
+- The server talks only to `https://api.obsignus.com`, with your API key in the `Authorization` header. By default, it sends only the SHA-256 hash of a file and its name; to verify a time stamp, it sends its token with the hash of the file. They are used to make or check the time stamp and are not kept.
 - A file is sent only when you ask for a time-stamped PDF, or when you verify a time-stamped PDF. Obsignus reads it in memory and returns the result in the same response: neither the file nor its hash is written to disk or kept.
-- Obsignus keeps a usage record of each call (date, account, key, mode, operation, file size when a file is sent, result) for 13 months. The service is hosted by OVHcloud, in France.
+- To make a time stamp, Obsignus sends a hash, never the file, to a qualified trust service provider, which keeps a record of its operations under its own legal obligations and receives nothing about your account.
+- Obsignus keeps a usage record of each call (date, account, key, mode, operation, file size when a file is sent, result) for 13 months, and technical logs with the IP address for 14 days. The service is hosted by OVHcloud, in France.
 - [Privacy policy](https://obsignus.com/privacy/) · [Terms of sale](https://obsignus.com/terms/)
 
 ## Support
 
-Open an [issue](https://github.com/obsignus/mcp/issues) or write to contact@obsignus.com.
+Read the [documentation](https://obsignus.com/docs/), open an [issue](https://github.com/obsignus/mcp/issues) or write to contact@obsignus.com.
 
 ## Licence
 

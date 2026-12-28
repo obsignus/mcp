@@ -670,7 +670,7 @@ test('an unknown key and an unknown code are told plainly', async () => {
     files: { 'devis.pdf': DEVIS },
   });
   try {
-    assert.match(text(await t.call('get_quota', {})), /^Obsignus did not accept the API key: it may have been revoked or mistyped\. Check OBSIGNUS_API_KEY .*API keys once the account has one\)\.$/);
+    assert.match(text(await t.call('get_quota', {})), /^Obsignus did not accept the API key: it may have been revoked or mistyped\. Check the “Obsignus API key” option .* or the OBSIGNUS_API_KEY environment variable .*API keys once the account has one\)\.$/);
     assert.equal(text(await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') })), 'Obsignus refused the request (something_new): Something new happened.');
   } finally {
     await t.close();

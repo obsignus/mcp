@@ -62,15 +62,22 @@ test('2026-07-28 without a handshake: discover, then a call that time-stamps a f
   assert.equal(await server.stop(), 0);
 });
 
-test('the key of the Claude Code plugin is read when OBSIGNUS_API_KEY is not set', { timeout: 20_000 }, async (t) => {
+test('the key of the plugin option is used, before OBSIGNUS_API_KEY, unless it is blank', { timeout: 20_000 }, async (t) => {
   const api = await fakeApi();
   t.after(() => api.close());
-  const server = startServer(t, { CLAUDE_PLUGIN_OPTION_API_KEY: 'obs_test_plugin', OBSIGNUS_API_URL: api.url });
-  server.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_quota', arguments: {} } });
-  const { result } = JSON.parse(await server.line());
-  assert.equal(result.isError, undefined);
-  assert.equal(api.calls[0].headers.authorization, 'Bearer obs_test_plugin');
-  assert.equal(await server.stop(), 0);
+  const cases = [
+    [{ CLAUDE_PLUGIN_OPTION_API_KEY: ' obs_test_option ' }, 'obs_test_option'],
+    [{ CLAUDE_PLUGIN_OPTION_API_KEY: 'obs_test_option', OBSIGNUS_API_KEY: 'obs_test_variable' }, 'obs_test_option'],
+    [{ CLAUDE_PLUGIN_OPTION_API_KEY: '  ', OBSIGNUS_API_KEY: 'obs_test_variable' }, 'obs_test_variable'],
+  ];
+  for (const [env, key] of cases) {
+    const server = startServer(t, { ...env, OBSIGNUS_API_URL: api.url });
+    server.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_quota', arguments: {} } });
+    assert.equal(JSON.parse(await server.line()).result.isError, undefined);
+    assert.equal(api.calls.at(-1).headers.authorization, `Bearer ${key}`);
+    assert.equal(await server.stop(), 0);
+  }
+  assert.equal(api.calls.length, cases.length);
 });
 
 test('a line that is not JSON gets a parse error and the server keeps going', { timeout: 20_000 }, async (t) => {
@@ -86,11 +93,11 @@ test('without an API key, or with a blank one, a call says how to set the key an
   const api = await fakeApi();
   t.after(() => api.close());
   for (const key of ['', '   ']) {
-    const server = startServer(t, { OBSIGNUS_API_KEY: key, OBSIGNUS_API_URL: api.url });
+    const server = startServer(t, { CLAUDE_PLUGIN_OPTION_API_KEY: key, OBSIGNUS_API_KEY: key, OBSIGNUS_API_URL: api.url });
     server.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_quota', arguments: {} } });
     const { result } = JSON.parse(await server.line());
     assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /^No Obsignus API key\. Set the OBSIGNUS_API_KEY environment variable/);
+    assert.match(result.content[0].text, /^No Obsignus API key\. Set the “Obsignus API key” option .* or the OBSIGNUS_API_KEY environment variable/);
     assert.match(result.content[0].text, /obsignus\.com\/dashboard\/, in the API tab/);
     assert.equal(await server.stop(), 0);
   }

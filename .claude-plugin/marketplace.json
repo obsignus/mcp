@@ -10,7 +10,7 @@
     {
       "name": "obsignus",
       "source": "./plugin",
-      "description": "Give the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, and verify time stamps. Only the hash of a file is sent: the document does not have to leave your computer.",
+      "description": "Give the files of your computer a qualified electronic time stamp under the EU eIDAS regulation, and verify time stamps. By default only the hash of a file is sent: the document does not have to leave your computer.",
       "category": "productivity"
     }
   ]
