@@ -30,6 +30,190 @@ const INPUT_PATH = {
   description: 'Path of the file on this computer: absolute, or relative to the working directory of the server.',
 };
 
+// What each tool answers, for a client that writes code or checks what it receives. Loose on
+// purpose: the official client drops an answer that does not match, once the time stamp is
+// spent, and this package stays as it is on the user's computer while the API moves. So a
+// value that comes from the API has no closed list, an extra field is accepted, and only what
+// is always there is required.
+const TIMESTAMP_SCHEMA = {
+  type: 'object',
+  properties: {
+    output_path: { type: 'string', description: 'Path of the proof bundle, a .zip file.' },
+    timestamp_id: { type: ['string', 'null'], description: 'Identifier of the time stamp, such as ts_0123456789abcdef0123.' },
+    time: { type: ['string', 'null'], description: 'Date and time of the time stamp, in UTC, such as 2026-12-18T10:00:00Z.' },
+    level: {
+      type: ['string', 'null'],
+      description: 'RFC3161 for a hash, PAdES-DTS-LT for a PDF (PAdES-DTS with a test key), ASiC-S-TST for an envelope.',
+    },
+    format: {
+      type: ['string', 'null'],
+      description:
+        'What came back: tsr, the time-stamp token of the hash; pdf, the time-stamped PDF; asics, an envelope that holds the ' +
+        'file and its token.',
+    },
+    test: { type: 'boolean', description: 'A test time stamp, which has no value as proof.' },
+    sent: { type: 'string', enum: ['hash', 'file'], description: 'What was sent to Obsignus.' },
+    sha256: { type: 'string', description: 'SHA-256 hash of the file, in hexadecimal.' },
+    contents: { type: 'array', items: { type: 'string' }, description: 'Names of the files in the bundle.' },
+    quota: {
+      type: 'object',
+      description: 'What the API key has left after this time stamp.',
+      properties: {
+        mode: { type: ['string', 'null'], description: 'live or test.' },
+        remaining: { type: ['integer', 'null'], description: 'Time stamps left; today, for a test key.' },
+        limit: { type: ['integer', 'null'], description: 'Time stamps available: the balance, or the daily limit of a test key.' },
+        used: { type: ['integer', 'null'], description: 'Time stamps used out of that limit.' },
+        reset: { type: ['string', 'null'], description: 'Expiry of the balance, or the next midnight for a test key, in UTC.' },
+      },
+    },
+    note: { type: 'string', description: 'What to tell the user about this time stamp, when there is something to tell.' },
+  },
+  required: ['output_path', 'timestamp_id', 'time', 'level', 'format', 'test', 'sent', 'sha256'],
+};
+
+const REPORT_SCHEMA = {
+  type: 'object',
+  properties: {
+    verdict: {
+      type: 'string',
+      description:
+        'intact: the file is unchanged since its time stamp; modified: content was added to the PDF afterwards; invalid: the file ' +
+        'or the proof does not match, see reason; unsigned: neither a time stamp nor a signature was found.',
+    },
+    reason: {
+      type: ['string', 'null'],
+      description:
+        'Why the verdict is invalid: digest_mismatch, the file changed or is not the one time-stamped; signature_invalid, the ' +
+        'proof is altered; signature_unreadable, the proof cannot be read. null otherwise, and always for a PDF.',
+    },
+    timestamps: {
+      type: 'array',
+      description: 'The time stamps found, most often one.',
+      items: {
+        type: 'object',
+        properties: {
+          verdict: { type: 'string', description: 'intact or invalid.' },
+          time: { type: ['string', 'null'], description: 'Date and time it gives, in UTC.' },
+          qualified: { type: 'boolean', description: 'A qualified time stamp, from a recognised authority.' },
+          test: { type: 'boolean', description: 'A test time stamp, which has no value as proof.' },
+          valid: { type: 'boolean', description: 'Intact, and from a recognised authority.' },
+          trusted: { type: 'boolean', description: 'From a recognised authority.' },
+          authority: { type: ['string', 'null'], description: 'Name of the time-stamping authority.' },
+          modified_after: { type: 'boolean', description: 'For a PDF: content was added after it.' },
+          long_term: { type: 'boolean', description: 'Comes with the data that validates it later on.' },
+          reason: { type: ['string', 'null'], description: 'Why it is invalid, as in the reason of the report.' },
+          field: { type: ['string', 'null'], description: 'For a PDF: name of the field that holds it.' },
+        },
+        required: ['verdict', 'time', 'qualified', 'test'],
+      },
+    },
+    proof: {
+      type: ['string', 'null'],
+      description: 'What proves the file: timestamp for a time stamp alone, another value when the file is also signed, null for neither.',
+    },
+    format: {
+      type: 'string',
+      description: 'What Obsignus checked: pdf, a PDF; tsr, a time-stamp token, including the one of an envelope.',
+    },
+    file: {
+      type: 'object',
+      description: 'The file the proof was checked against.',
+      properties: {
+        name: { type: ['string', 'null'], description: 'null when only its hash was sent.' },
+        size: { type: ['integer', 'null'], description: 'In bytes; null when only its hash was sent.' },
+        sha256: { type: 'string', description: 'Its SHA-256 hash.' },
+        signed_sha256: { type: ['string', 'null'], description: 'The SHA-256 hash the proof covers; null for a PDF.' },
+      },
+    },
+    signed: { type: 'boolean', description: 'The file also carries an electronic signature. A time stamp alone is not one.' },
+    signatures: {
+      type: 'array',
+      description: 'Its electronic signatures, if any.',
+      items: {
+        type: 'object',
+        properties: {
+          verdict: { type: 'string', description: 'intact, modified or invalid.' },
+          signed_at: { type: ['string', 'null'], description: 'Date and time of the signature, in UTC, when a time stamp establishes it.' },
+          trusted: { type: 'boolean', description: 'From a recognised signer.' },
+          signer: {
+            type: 'object',
+            properties: { name: { type: ['string', 'null'] }, organization: { type: ['string', 'null'] } },
+          },
+        },
+      },
+    },
+    origin: { type: ['string', 'null'], description: 'Who signed: obsignus, recognised, test or unknown; null without a signature.' },
+    checked: {
+      type: 'object',
+      description: 'What this server read on this computer, and what it sent.',
+      properties: {
+        input: { type: 'string', description: 'Path of the proof, from input_path.' },
+        kind: { type: 'string', enum: ['bundle', 'pdf', 'envelope', 'token'], description: 'What input_path is.' },
+        document: { type: 'string', description: 'The file checked: its path, or its name in the bundle or in the envelope.' },
+        sent: { type: 'string', enum: ['hash', 'file'], description: 'What was sent to Obsignus: the hash of that file with its token, or the PDF.' },
+        note: { type: 'string', description: 'Says that document_path was not used, when it was given for nothing.' },
+      },
+      required: ['input', 'kind', 'document', 'sent'],
+    },
+  },
+  required: ['verdict', 'reason', 'timestamps', 'checked'],
+};
+
+const QUOTA_SCHEMA = {
+  type: 'object',
+  properties: {
+    mode: { type: 'string', description: 'live or test: the kind of API key.' },
+    credits: {
+      type: 'object',
+      description: 'The time stamps bought, for a live key.',
+      properties: {
+        remaining: { type: 'integer', description: 'Time stamps left.' },
+        expires_at: { type: ['string', 'null'], description: 'Until when they are valid, in UTC; null when none is left.' },
+      },
+      required: ['remaining', 'expires_at'],
+    },
+    test: {
+      type: 'object',
+      description: 'The test time stamps, for a test key.',
+      properties: {
+        daily_limit: { type: 'integer', description: 'How many a day.' },
+        used_today: { type: 'integer', description: 'Made today.' },
+        remaining_today: { type: 'integer', description: 'Left today.' },
+        resets_at: { type: 'string', description: 'When the next day starts, in UTC.' },
+      },
+      required: ['daily_limit', 'used_today'],
+    },
+    trial: {
+      type: ['object', 'null'],
+      description: 'The free time stamps of the account, if it has any; null with the tailored offer.',
+      properties: {
+        credits: { type: 'integer', description: 'Given with the account.' },
+        used: { type: 'integer' },
+        remaining: { type: 'integer' },
+        expires_at: { type: 'string', description: 'Until when they are valid, in UTC.' },
+        expired: { type: 'boolean' },
+      },
+    },
+    plan: { type: 'string', description: 'volume for the tailored offer; trial for any other account, even one that bought packs.' },
+    period: {
+      type: ['object', 'null'],
+      description: 'Tailored offer only: its current month, in UTC; null otherwise.',
+      properties: { start: { type: 'string' }, end: { type: 'string' } },
+    },
+    included: { type: 'integer', description: 'Tailored offer only; 0 otherwise.' },
+    used: { type: 'integer', description: 'Tailored offer only; 0 otherwise.' },
+    remaining: { type: 'integer', description: 'Tailored offer only; 0 otherwise: the time stamps bought are in credits.remaining.' },
+    overage: { type: 'integer', description: 'Tailored offer only; 0 otherwise.' },
+    overage_unit_price: {
+      type: ['object', 'null'],
+      description: 'Tailored offer only; null otherwise.',
+      properties: { amount_cents: { type: 'integer' }, currency: { type: 'string' } },
+    },
+    cap: { type: 'integer', description: 'Tailored offer only; 0 otherwise.' },
+  },
+  required: ['mode', 'credits', 'test'],
+};
+
 export const TOOLS = [
   {
     name: 'timestamp_file',
@@ -68,6 +252,7 @@ export const TOOLS = [
       required: ['input_path'],
       additionalProperties: false,
     },
+    outputSchema: TIMESTAMP_SCHEMA,
     // Each call writes a new file and never replaces one; a time stamp is spent.
     annotations: { title: 'Time-Stamp File', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
@@ -99,6 +284,7 @@ export const TOOLS = [
       required: ['input_path'],
       additionalProperties: false,
     },
+    outputSchema: REPORT_SCHEMA,
     annotations: { title: 'Verify Time Stamp', readOnlyHint: true, openWorldHint: true },
   },
   {
@@ -108,6 +294,7 @@ export const TOOLS = [
       'Returns the balance of the Obsignus API key: the time stamps it may still make and until when, or, for a test key, ' +
       'the test time stamps made today and the daily limit. Reading it is free.',
     inputSchema: { type: 'object', additionalProperties: false },
+    outputSchema: QUOTA_SCHEMA,
     annotations: { title: 'Get Quota', readOnlyHint: true, openWorldHint: false },
   },
 ];

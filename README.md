@@ -55,6 +55,8 @@ Then ask for what you need: “time-stamp devis.pdf”, “time-stamp every invo
 | `verify_timestamp` | Checks a proof bundle as it is, without unzipping it, a time-stamped PDF, an `.asics` envelope or a `.tsr` proof with its file: whether the file is unchanged, since when, and whether the time stamp is qualified |
 | `get_quota` | The time stamps the API key may still make, and until when; for a test key, the test time stamps made today |
 
+Each tool declares the fields of its answer in its `outputSchema`, for a client that writes code or checks what it receives.
+
 ## How it behaves
 
 - **Only the hash leaves your computer, by default.** `timestamp_file` computes the SHA-256 hash of the file on your computer and sends the hash and the file name. A file of any type and size is time-stamped this way, and the file itself never travels. It is sent only with `timestamped_pdf`, for a PDF that should carry its time stamp inside it: Obsignus reads it in memory and does not keep it.

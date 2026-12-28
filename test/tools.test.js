@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { createClient } from '../src/api.js';
 import { createTools } from '../src/tools.js';
-import { PDF, QUOTA, REPORT, TIME, TOKEN, TSR, fakeApi, makeBundle, makeEnvelope, makeZip, stamped, workspace } from './helpers.js';
+import { PDF, QUOTA, REPORT, TIME, TOKEN, TSR, fakeApi, makeBundle, makeEnvelope, makeZip, mismatch, stamped, workspace } from './helpers.js';
 
 /** The tools wired to a fake API, with waits that do not wait. */
 async function setup({ respond, files = {} } = {}) {
@@ -20,12 +20,20 @@ async function setup({ respond, files = {} } = {}) {
     wait: async (ms) => { waits.push(ms); },
   });
   const { tools, callTool } = createTools({ api: client, hasKey: true });
+  const schema = (name) => tools.find((tool) => tool.name === name).outputSchema;
   return {
     api,
     space,
     waits,
     tools,
-    call: (name, args, signal = new AbortController().signal) => callTool(name, args, { signal }),
+    schema,
+    // Every answer of these tests is checked against the schema of its tool, as the official
+    // client does with the JSON it receives.
+    call: async (name, args, signal = new AbortController().signal) => {
+      const result = await callTool(name, args, { signal });
+      if (!result.isError) assert.equal(mismatch(schema(name), JSON.parse(JSON.stringify(result.structuredContent))), null, name);
+      return result;
+    },
     close: async () => { await api.close(); await space.cleanup(); },
   };
 }
@@ -566,6 +574,94 @@ test('get_quota returns the balance as the API gives it', async () => {
   }
 });
 
+/** The same schema, closed: it shows a field that is returned and not declared. */
+const closed = (schema) => JSON.parse(JSON.stringify(schema), (_, value) => (value?.properties ? { ...value, additionalProperties: false } : value));
+
+// The official client drops an answer that does not match the schema of its tool, once the
+// time stamp is spent: what the API returns, today or later, has to go through. `setup`
+// checks every answer of this file; the two tests below get the ones the others do not.
+test('timestamp_file answers in its output schema, whatever comes with the bundle', async () => {
+  const unread = { body: Buffer.from('not a bundle') };
+  const answers = [
+    // A full answer, with the note of a test key.
+    (call) => {
+      const response = stamped(call);
+      return { ...response, headers: { ...response.headers, 'x-obsignus-mode': 'test' } };
+    },
+    // A bundle that cannot be read here, without a header: only what this computer knows.
+    () => unread,
+    // Quota headers that say nothing more than a balance.
+    () => ({ ...unread, headers: { 'x-quota-remaining': '40' } }),
+    // A level and a format the API does not have yet.
+    () => ({ ...unread, headers: { 'x-seal-level': 'A-NEW-LEVEL', 'x-seal-format': 'a_new_format' } }),
+  ];
+  const t = await setup({ files: { 'devis.pdf': DEVIS }, respond: (call, calls) => answers[calls.length - 1](call) });
+  try {
+    const results = [];
+    for (const _ of answers) results.push((await t.call('timestamp_file', { input_path: t.space.file('devis.pdf') })).structuredContent);
+    const [full, bare, balance, later] = results;
+    assert.deepEqual(Object.keys(full).sort(), Object.keys(t.schema('timestamp_file').properties).sort());
+    assert.equal(mismatch(closed(t.schema('timestamp_file')), full), null);
+    assert.deepEqual([bare.timestamp_id, bare.time, bare.level, bare.format, 'contents' in bare, 'quota' in bare], [null, null, null, null, false, false]);
+    assert.deepEqual(balance.quota, { mode: null, remaining: 40, limit: null, used: null, reset: null });
+    assert.deepEqual([later.level, later.format], ['A-NEW-LEVEL', 'a_new_format']);
+  } finally {
+    await t.close();
+  }
+});
+
+test('verify_timestamp and get_quota answer in their output schema, whatever the API returns', async () => {
+  const [stamp] = REPORT.timestamps;
+  const invalid = { ...stamp, verdict: 'invalid', valid: false };
+  const unread = { ...invalid, time: null, authority: null, trusted: false, qualified: false, reason: 'signature_unreadable' };
+  const pdf = { ...REPORT, format: 'pdf', file: { name: 'devis.pdf', size: 81, sha256: '0'.repeat(64), signed_sha256: null } };
+  const reports = [
+    REPORT,
+    { ...REPORT, verdict: 'invalid', reason: 'digest_mismatch', timestamps: [{ ...invalid, reason: 'digest_mismatch' }] },
+    { ...REPORT, verdict: 'invalid', reason: 'signature_unreadable', timestamps: [unread] },
+    { ...pdf, verdict: 'modified', timestamps: [{ ...stamp, field: 'Timestamp1', long_term: true, modified_after: true }] },
+    { ...pdf, verdict: 'unsigned', proof: null, timestamps: [] },
+    // A PDF that its author also signed, with one signature that cannot be read.
+    {
+      ...pdf, signed: true, verdict: 'invalid', proof: 'seal', origin: 'unknown', timestamps: [],
+      signatures: [
+        {
+          field: 'Signature1', verdict: 'intact', intact: true, valid: true, covers_whole_file: true, modified_after_signing: false,
+          trusted: false, signed_at: null, signer: { name: 'A signer', organization: null, qualified: false, sealed_by_obsignus: false, test: false },
+          timestamp: { time: null, valid: false, authority: null }, long_term: false,
+        },
+        { field: 'Signature2', verdict: 'invalid', intact: false, valid: false },
+      ],
+    },
+    // Values and a field the API does not have yet: this package stays installed while it moves.
+    { ...REPORT, verdict: 'a_new_verdict', reason: 'a_new_reason', proof: 'a_new_proof', format: 'new', origin: 'new', a_new_field: { any: 'value' } },
+  ];
+  const volume = {
+    ...QUOTA, plan: 'volume', credits: { remaining: 0, expires_at: null }, trial: null, period: { start: '2026-12-01T00:00:00Z', end: '2027-01-01T00:00:00Z' },
+    included: 100, used: 101, remaining: 0, overage: 1, overage_unit_price: { amount_cents: 1, currency: 'eur' }, cap: 200,
+  };
+  const quotas = [QUOTA, volume, { ...QUOTA, mode: 'test' }, { ...QUOTA, plan: 'a_new_plan', a_new_field: 1 }];
+  const answers = { '/v1/verify': [...reports], '/v1/quota': [...quotas] };
+  const t = await setup({ files: { 'devis.pdf': PDF }, respond: (call) => ({ body: answers[call.path].shift() }) });
+  try {
+    const checked = { input: t.space.file('devis.pdf'), kind: 'pdf', document: t.space.file('devis.pdf'), sent: 'file' };
+    for (const report of reports) {
+      assert.deepEqual((await t.call('verify_timestamp', { input_path: t.space.file('devis.pdf') })).structuredContent, { ...report, checked });
+    }
+    for (const quota of quotas) assert.deepEqual((await t.call('get_quota', {})).structuredContent, quota);
+
+    // Every field the API returns for a time stamp and for a balance is declared.
+    assert.equal(mismatch(closed(t.schema('verify_timestamp')), { ...REPORT, checked: { ...checked, note: '' } }), null);
+    for (const quota of [QUOTA, volume]) assert.equal(mismatch(closed(t.schema('get_quota')), quota), null);
+    // And these checks do see a difference.
+    assert.equal(mismatch(closed(t.schema('get_quota')), quotas[3]), '$.a_new_field is not expected');
+    assert.equal(mismatch(t.schema('get_quota'), { ...QUOTA, credits: { ...QUOTA.credits, remaining: '41' } }), '$.credits.remaining is string, not integer');
+    assert.equal(mismatch(t.schema('verify_timestamp'), { checked }), '$.verdict is missing');
+  } finally {
+    await t.close();
+  }
+});
+
 test('an unknown key and an unknown code are told plainly', async () => {
   const t = await setup({
     respond: (call) => (call.path === '/v1/quota'
@@ -594,6 +690,7 @@ test('the tools say what they send and what a call costs', async () => {
     for (const tool of t.tools) {
       assert.equal(tool.annotations.title, tool.title);
       assert.equal(tool.inputSchema.additionalProperties, false);
+      assert.equal(tool.outputSchema.type, 'object');
       // No price, no seal, and the provider is not named.
       assert.doesNotMatch(JSON.stringify(tool), /€|EUR|\$\d|seal|Certigna/i);
     }

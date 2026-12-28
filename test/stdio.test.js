@@ -35,6 +35,7 @@ test('handshake, tool list and a clean exit when the input closes', { timeout: 2
     assert.equal(typeof tool.annotations.readOnlyHint, 'boolean');
     assert.equal(tool.inputSchema.type, 'object');
     assert.equal(tool.inputSchema.additionalProperties, false);
+    assert.equal(tool.outputSchema.type, 'object');
   }
   assert.equal(await server.stop(), 0);
 });

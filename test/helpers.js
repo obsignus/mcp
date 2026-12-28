@@ -10,17 +10,24 @@ import { deflateRawSync } from 'node:zlib';
 
 export const BIN = fileURLToPath(new URL('../bin/obsignus-mcp.js', import.meta.url));
 
+// The answers of the API, with every field it returns.
 export const QUOTA = {
   mode: 'live', plan: 'trial', credits: { remaining: 41, expires_at: '2027-12-18T10:00:00Z' }, period: null,
-  included: 0, used: 0, remaining: 0, overage: 0, overage_unit_price: null, cap: 0, trial: null,
-  test: { daily_limit: 50, used_today: 0, resets_at: '2026-12-19T00:00:00Z' },
+  included: 0, used: 0, remaining: 0, overage: 0, overage_unit_price: null, cap: 0,
+  trial: { credits: 0, used: 0, remaining: 0, expires_at: '2027-12-02T09:00:00Z', expired: false },
+  test: { daily_limit: 50, used_today: 0, remaining_today: 50, resets_at: '2026-12-19T00:00:00Z' },
 };
 export const QUOTA_HEADERS = {
   'x-quota-limit': '41', 'x-quota-used': '0', 'x-quota-remaining': '41', 'x-quota-reset': '2027-12-18T10:00:00Z', 'x-obsignus-mode': 'live',
 };
 export const REPORT = {
   signed: false, verdict: 'intact', proof: 'timestamp', origin: null, format: 'tsr', reason: null,
-  timestamps: [{ verdict: 'intact', time: '2026-12-18T10:00:00Z', qualified: true, test: false, valid: true }],
+  file: { name: null, size: null, sha256: '0'.repeat(64), signed_sha256: '0'.repeat(64) },
+  signatures: [],
+  timestamps: [{
+    field: null, verdict: 'intact', time: '2026-12-18T10:00:00+00:00', valid: true, authority: 'Test authority', trusted: true,
+    qualified: true, test: false, long_term: false, modified_after: false, reason: null,
+  }],
 };
 export const TIME = '2026-12-18T10:00:00Z';
 
@@ -129,6 +136,30 @@ export async function workspace(files = {}) {
     await fs.writeFile(path.join(dir, name), content);
   }
   return { dir, file: (name) => path.join(dir, name), cleanup: () => fs.rm(dir, { recursive: true, force: true }) };
+}
+
+/**
+ * The first difference between a value and a schema, or null: the part of JSON Schema the
+ * tools use (type, enum, properties, required, items).
+ */
+export function mismatch(schema, value, at = '$') {
+  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : Number.isInteger(value) ? 'integer' : typeof value;
+  if (![schema.type].flat().includes(type)) return `${at} is ${type}, not ${schema.type}`;
+  if (schema.enum && !schema.enum.includes(value)) return `${at} is ${JSON.stringify(value)}, not one of ${schema.enum}`;
+  if (type === 'object') {
+    for (const name of schema.required ?? []) if (!(name in value)) return `${at}.${name} is missing`;
+    if (schema.additionalProperties === false) {
+      for (const name of Object.keys(value)) if (!(name in schema.properties)) return `${at}.${name} is not expected`;
+    }
+  }
+  const children = type === 'object'
+    ? Object.entries(schema.properties ?? {}).filter(([name]) => name in value).map(([name, child]) => [child, value[name], `${at}.${name}`])
+    : type === 'array' && schema.items ? value.map((item, n) => [schema.items, item, `${at}[${n}]`]) : [];
+  for (const [child, item, where] of children) {
+    const found = mismatch(child, item, where);
+    if (found) return found;
+  }
+  return null;
 }
 
 // What the fake API returns for a time stamp: a bundle that follows from what was sent.

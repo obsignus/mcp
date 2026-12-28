@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-28)
+
+- The three tools declare the format of their answers (`outputSchema`): a client that writes code, or checks what it receives, knows the fields before the first call. The answers themselves do not change.
+
 ## 1.0.1 (2026-12-25)
 
 - `verify_timestamp` checks a proof bundle that also holds the file it time-stamps, next to its proof (`devis.pdf` and `devis.pdf.tsr`), such as the examples of the Obsignus website or a folder zipped again with the file. It said that such an archive was not a proof bundle. The hash of the file is computed on the computer, and the file is not sent; `checked.document` says that the file is the one in the bundle. A file given as `document_path` goes first.
