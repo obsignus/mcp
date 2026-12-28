@@ -21,6 +21,9 @@ const read = (file) => fs.readFile(new URL(`../${file}`, import.meta.url), 'utf8
 const SKILL = 'plugin/skills/obsignus/SKILL.md';
 // Every text a user or a model reads.
 const TEXTS = ['README.md', 'CHANGELOG.md', 'plugin/README.md', SKILL];
+// The Claude directory refuses a plugin that does not name who holds the licence for the time
+// stamps: this section of the plugin README names it, and no other text does.
+const ISSUER = /^## Who issues the time stamps\n[\s\S]*?(?=^## )/m;
 
 test('the registry entry describes this package, at this version', () => {
   const [npm] = entry.packages;
@@ -118,6 +121,11 @@ test('the texts of the plugin install nothing, and its README links to what the 
   }
 });
 
+test('the README of the plugin names who issues the time stamps', async () => {
+  const [section = ''] = (await read('plugin/README.md')).match(ISSUER) ?? [];
+  for (const fact of ['Certigna', 'ANSSI', 'VATFR-85481463081', 'all 27 countries of the European Union']) assert.ok(section.includes(fact), fact);
+});
+
 test('the texts keep to what Obsignus says of itself', async () => {
   const texts = [
     INSTRUCTIONS,
@@ -128,7 +136,7 @@ test('the texts keep to what Obsignus says of itself', async () => {
     JSON.stringify(plugin.userConfig),
     marketplace.description,
     marketplace.plugins[0].description,
-    ...(await Promise.all(TEXTS.map(read))),
+    ...(await Promise.all(TEXTS.map(read))).map((text) => text.replace(ISSUER, '')),
   ];
   for (const text of texts) {
     // No price, no seal, and the provider is not named.

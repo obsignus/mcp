@@ -19,6 +19,10 @@ Give the files of your computer a qualified electronic time stamp from Claude Co
 
 Then ask for what you need: “time-stamp devis.pdf”, “time-stamp every invoice in this folder”, “I want devis.pdf back as a time-stamped PDF”, “verify this proof bundle”.
 
+## Who issues the time stamps
+
+The qualified time stamps are issued by Certigna, not by Obsignus. Certigna is a qualified trust service provider under the EU eIDAS regulation, supervised by ANSSI, the French supervisory body, and entered in the [French trusted list](https://eidas.ec.europa.eu/efda/trust-services/browse/eidas/tls/tl/FR) under the registration number VATFR-85481463081. Its qualified time stamps are recognised in all 27 countries of the European Union.
+
 ## Data
 
 - The server talks only to `https://api.obsignus.com`, with your API key in the `Authorization` header. By default, it sends only the SHA-256 hash of a file and its name; to verify a time stamp, it sends its token with the hash of the file. They are used to make or check the time stamp and are not kept.

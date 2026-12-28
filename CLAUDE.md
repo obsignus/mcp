@@ -37,7 +37,9 @@ elle doit figurer dans le CLAUDE.md de chaque depot.
   horodatage live consomme un vrai jeton. Un essai de bout en bout se fait contre une
   instance locale du site, avec une cle de test.
 - Textes publics en anglais (README, skill, descriptions des outils et des manifestes) :
-  guillemets courbes, ni « ... » ni tiret cadratin, orthographe britannique. Aucun prix ; le
-  prestataire n'est jamais nomme : « a qualified trust service provider under the EU eIDAS
-  regulation » ; « the document does not have to leave your computer » ; un horodatage
-  n'est pas une signature. `test/metadata.test.js` en verifie une partie.
+  guillemets courbes, ni « ... » ni tiret cadratin, orthographe britannique. Aucun prix. Le
+  prestataire n'est nomme que dans la section « Who issues the time stamps » de
+  `plugin/README.md`, que l'annuaire Claude exige (nom, autorite de controle, numero, pays ;
+  accord de Jamal du 28/12/2026) ; partout ailleurs : « a qualified trust service provider
+  under the EU eIDAS regulation ». « The document does not have to leave your computer » ; un
+  horodatage n'est pas une signature. `test/metadata.test.js` en verifie une partie.
